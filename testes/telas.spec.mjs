@@ -1383,3 +1383,55 @@ test("compromisso criado por mim aparece no Hoje (Minhas) e o ajuste do cliente 
   await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); await c.mudarEtapa(db.porId("tarefas", "aj"), "aprovacao"); });
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].aj.ajusteCliente)).toBe("");
 });
+
+test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamento usa a cidade escolhida", async ({ page }) => {
+  await abrir(page);
+  await page.goto("/#/financeiro");
+  await page.getByRole("tab", { name: "⚙ Configurar" }).click();
+  await page.getByRole("button", { name: "Colar tabela de preços" }).click();
+  const tabela = [
+    "Tabela fictícia de teste. Valores em reais.Estratégia",
+    "Serviço\tUnidade\tCidade A\tCidade B",
+    "Estudo inicial\tProjeto\t100\t120",
+    "Consultoria\tHora\t50\t60",
+    "Criação",
+    "Explicação longa sobre a criação que não é um título, porque termina com ponto.",
+    "Serviço\tUnidade\tCidade A\tCidade B",
+    "Post com legenda\tConteúdo\t10\t10",
+    "Identidade completa\tProjeto\t1.000\t1.200",
+    "Gestão mensal*\tMensal\t200\t250",
+    "Aplicativo\tProjeto\tSob consulta\tSob consulta",
+    "Planos",
+    "Contrato\tMeta ou Google\tMeta + Google",
+    "Mensal avulso\tR$ 900/mês\tR$ 1.200/mês",
+    "Anual\tR$ 500/mês\tR$ 800/mês"
+  ].join("\n");
+  await page.fill("#tabela-colada", tabela);
+  await expect(page.locator(".previa-briefing")).toContainText("8 serviço(s) em 3 categoria(s), com preços para Cidade A e Cidade B");
+  // Os serviços padrão (sem preço) podem sair junto
+  await expect(page.locator("label", { has: page.locator("#tirar-fora-da-tabela") })).toContainText("Tirar os 6 serviço(s) que não estão nesta tabela");
+  await page.check("#tirar-fora-da-tabela");
+  await page.getByRole("button", { name: "Aplicar e salvar" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial?.tabelas)).toEqual(["Cidade A", "Cidade B"]);
+  const servicos = await page.evaluate(() => window.__store["espacos/hyper/config"].comercial.servicos);
+  const s = (n) => servicos.find((x) => x.nome === n);
+  expect(s("Identidade completa")).toMatchObject({ categoria: "Criação", unidade: "Projeto", tipo: "unico", precos: { "Cidade A": 1000, "Cidade B": 1200 }, preco: 1000 });
+  expect(s("Gestão mensal")).toMatchObject({ tipo: "mensal", precos: { "Cidade A": 200, "Cidade B": 250 } });
+  expect(s("Aplicativo").sobConsulta).toBe(true);
+  expect(s("Gestão Meta + Google · contrato anual")).toMatchObject({ categoria: "Planos", tipo: "mensal", trafego: true, precos: { "Cidade A": 800, "Cidade B": 800 } });
+  expect(servicos.some((x) => /avulso/i.test(x.nome))).toBe(false);
+  expect(servicos).toHaveLength(8); // os 6 padrão saíram
+  // Lista agrupada por categoria e com busca
+  await expect(page.locator(".grupo-config h3", { hasText: "Criação (4)" })).toHaveCount(1);
+  await page.getByPlaceholder("Buscar serviço…").fill("consultoria");
+  await expect(page.locator(".grupo-config .item-config")).toHaveCount(1);
+
+  // Orçamento: escolhe a cidade e o preço segue a tabela
+  await page.getByRole("tab", { name: "Orçamentos" }).click();
+  await page.getByRole("button", { name: "+ Orçamento" }).click();
+  await page.getByLabel("Serviço").first().selectOption("Identidade completa");
+  await expect(page.getByLabel("Preço (R$)").first()).toHaveValue("1000");
+  await expect(page.getByLabel("Serviço").first().locator("optgroup[label='Criação'] option", { hasText: "Identidade completa · R$ 1.000,00 / projeto" })).toHaveCount(1);
+  await page.getByLabel("Tabela de preço").selectOption("Cidade B");
+  await expect(page.getByLabel("Preço (R$)").first()).toHaveValue("1200");
+});

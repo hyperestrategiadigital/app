@@ -40,6 +40,84 @@ export const SERVICOS_PADRAO = [
     itens: ["Criação de identidade visual (logo, paleta de cores, tipografia e aplicações básicas), com até 2 (duas) rodadas de ajustes;"] }
 ];
 export const servicosCatalogo = () => configComercial().servicos?.length ? configComercial().servicos : SERVICOS_PADRAO;
+
+/* ---------------- Tabelas de preço (por cidade) ---------------- */
+// Cada serviço pode ter um preço por tabela (ex.: Itararé e Curitiba): { precos: { "Itararé": 150, "Curitiba": 200 } }.
+// `preco` continua sendo o da 1ª tabela (contratos e telas antigas usam ele). Serviço "sob consulta" não tem preço.
+// Também: `categoria` (agrupa no orçamento) e `unidade` (Conteúdo, Hora, Peça, Projeto, Mensal…).
+export const tabelasPreco = () => configComercial().tabelas || [];
+export const precoNa = (s, tabela) => (tabela && s?.precos && s.precos[tabela] != null ? Number(s.precos[tabela]) || 0 : Number(s?.preco) || 0);
+const chaveNome = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+const numeroBR = (t) => {
+  const s = String(t || "").trim();
+  if (/consulta/i.test(s)) return null;
+  if (!/\d/.test(s)) return undefined;
+  const n = Number(s.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/**
+ * Lê uma tabela colada (de um documento ou planilha: colunas separadas por tabulação).
+ * Cabeçalho "Serviço | Unidade | <tabela 1> | <tabela 2>…" define as tabelas (cidades); a linha de texto logo
+ * antes do cabeçalho vira a categoria. Cabeçalho "Contrato | <opção 1> | <opção 2>" (planos recorrentes) vira um
+ * serviço mensal por plano e opção (ex.: "Gestão Meta ou Google · contrato trimestral"); "mensal avulso" fica de fora,
+ * porque já é um serviço da tabela. Linhas de texto (observações) são ignoradas.
+ */
+export function lerTabelaColada(texto) {
+  const linhas = String(texto || "").split(/\r?\n/);
+  const servicos = [], tabelas = [];
+  let categoria = "", modo = null, colunas = [], ultimaFrase = "";
+  for (const bruta of linhas) {
+    const cols = bruta.split("\t").map((c) => c.trim());
+    if (cols.length < 3 || !cols[0]) {
+      const t = bruta.trim();
+      // Título = linha curta que não termina em ponto (um parágrafo explicativo depois do título não o substitui).
+      // Texto colado às vezes junta o fim de um parágrafo com o título seguinte ("…ao público.Estratégia e planejamento").
+      const ultimoTrecho = t.split(/(?<=[.:!?])\s*(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/).pop().trim();
+      if (t && ultimoTrecho.length <= 70 && !/[.:;!?]$/.test(ultimoTrecho) && !/^\*/.test(ultimoTrecho)) ultimaFrase = ultimoTrecho;
+      if (t) modo = null;
+      continue;
+    }
+    if (/^servi[cç]o$/i.test(cols[0])) {
+      modo = "servicos"; colunas = cols.slice(2); categoria = ultimaFrase || categoria;
+      for (const c of colunas) if (!tabelas.includes(c)) tabelas.push(c);
+      continue;
+    }
+    if (/^contrato$/i.test(cols[0])) { modo = "planos"; colunas = cols.slice(1); categoria = ultimaFrase || "Planos recorrentes"; continue; }
+    if (modo === "servicos") {
+      const precos = {}; let sobConsulta = false;
+      colunas.forEach((tab, i) => { const n = numeroBR(cols[2 + i]); if (n === null) sobConsulta = true; else if (n !== undefined) precos[tab] = n; });
+      const unidade = cols[1] || "";
+      const nome = cols[0].replace(/\*+$/, "").trim();
+      servicos.push({ nome, categoria, unidade, tipo: /mensal/i.test(unidade) ? "mensal" : "unico", precos, sobConsulta,
+        trafego: /tr[aá]fego|ads/i.test(categoria + " " + nome) && /mensal/i.test(unidade) });
+    } else if (modo === "planos") {
+      if (/avulso/i.test(cols[0])) continue;
+      colunas.forEach((opcao, i) => {
+        const n = numeroBR(cols[1 + i]);
+        if (n == null) return;
+        servicos.push({ nome: `Gestão ${opcao} · contrato ${cols[0].toLowerCase()}`, categoria, unidade: "Mensal", tipo: "mensal", precos: {}, precoUnico: n, sobConsulta: false, trafego: true });
+      });
+    }
+  }
+  // Planos valem igual em todas as tabelas
+  for (const s of servicos) if (s.precoUnico != null) { for (const t of tabelas) s.precos[t] = s.precoUnico; delete s.precoUnico; }
+  return { tabelas, servicos };
+}
+
+/** Junta a tabela colada ao catálogo: atualiza preço, unidade e categoria de quem já existe (pelo nome) e acrescenta os novos. Entregas e itens do contrato ficam. */
+export function juntarTabela(atual, lida) {
+  const lista = atual.map((s) => ({ ...s }));
+  let novos = 0, atualizados = 0;
+  for (const n of lida.servicos) {
+    const preco = precoNa(n, lida.tabelas[0]);
+    const existente = lista.find((s) => chaveNome(s.nome) === chaveNome(n.nome));
+    const valores = { categoria: n.categoria, unidade: n.unidade, tipo: n.tipo, precos: n.precos, preco, sobConsulta: n.sobConsulta, ...(n.trafego ? { trafego: true } : {}) };
+    if (existente) { Object.assign(existente, valores); atualizados++; }
+    else { lista.push({ id: `s-${chaveNome(n.nome).slice(0, 40)}`, nome: n.nome, descricao: "", itens: [], ...valores }); novos++; }
+  }
+  return { servicos: lista, novos, atualizados };
+}
 export const servicoPorNome = (nome) => servicosCatalogo().find((s) => s.nome === nome);
 export const despesasFixas = () => configComercial().despesasFixas || [];
 export const reserva = () => Number(configComercial().reserva) || 0;
