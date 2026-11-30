@@ -3,8 +3,8 @@
 // - pedidos de acesso de usuários novos ou de mais acesso (administradores): liberar em Usuários;
 // - compromissos esperando a Google Agenda;
 // - propostas (administradores): respostas dos clientes pelo link e orçamentos enviados sem retorno.
-import { el, abrirModal } from "./ui.js";
-import { dados } from "./db.js";
+import { el, abrirModal, avisar, confirmar, botaoExcluirPendencia } from "./ui.js";
+import { dados, atualizar, excluir } from "./db.js";
 import { pode, ehAdmin } from "./permissoes.js";
 import { respostasPendentes, listaRespostas } from "./aprovacoes.js";
 import { avisoPendentes } from "./compromissos.js";
@@ -44,11 +44,29 @@ export function abrirPendencias(abrirPost, aoMudar = () => {}) {
         listaPendenciasComercial(() => { montar(); aoMudar(); }, () => fechar())) : null,
       ehAdmin() ? el("section", { class: "secao-pendencias" },
         el("h3", {}, `Pedidos de acesso (${pedidos.length})`),
-        pedidos.length ? el("ul", { class: "lista-pedidos" }, pedidos.map((m) => el("li", {},
-          el("strong", {}, m.nome || m.email), ` · ${m.status === "pendente" ? "quer entrar no Hyper Studio" : "pediu mais acesso"}`)))
+        pedidos.length ? el("ul", { class: "lista-pedidos" }, pedidos.map((m) => el("li", { class: "com-acao" },
+          el("span", {}, el("strong", {}, m.nome || m.email), ` · ${m.status === "pendente" ? "quer entrar no Hyper Studio" : "pediu mais acesso"}`),
+          // Excluir = recusar o pedido (quem pediu para entrar sai da lista de usuários; quem pediu mais acesso fica como está)
+          botaoExcluirPendencia(m.nome || m.email, async () => {
+            const pendente = m.status === "pendente";
+            if (!(await confirmar(pendente ? `Recusar o pedido de ${m.nome || m.email} para entrar no Hyper Studio?` : `Recusar o pedido de mais acesso de ${m.nome || m.email}? O acesso atual continua.`))) return;
+            if (pendente) await excluir("membros", m.id); else await atualizar("membros", m.id, { pedido: null });
+            avisar("Pedido recusado.");
+            montar(); aoMudar();
+          }))))
           : el("p", { class: "subtitulo" }, "Ninguém esperando liberação."),
         pedidos.length ? el("a", { class: "botao-link mini", href: "#/usuarios", onClick: () => fechar() }, "Liberar em Usuários e equipe →") : null) : null,
-      agendaEsperando().length ? el("section", { class: "secao-pendencias" }, el("h3", {}, "Google Agenda"), avisoPendentes()) : null
+      agendaEsperando().length ? el("section", { class: "secao-pendencias" },
+        el("div", { class: "com-acao" }, el("h3", {}, "Google Agenda"),
+          // Excluir = parar de mandar esses compromissos para a agenda (eles continuam no app)
+          botaoExcluirPendencia("Google Agenda", async () => {
+            const lista = agendaEsperando();
+            if (!(await confirmar(`Parar de mandar ${lista.length} compromisso(s) para a Google Agenda? Eles continuam no app.`))) return;
+            for (const c of lista) await atualizar("compromissos", c.id, { sincronizar: false });
+            montar(); aoMudar();
+            avisar("Pendência excluída.", "ok", { desfazer: async () => { for (const c of lista) await atualizar("compromissos", c.id, { sincronizar: true }); montar(); aoMudar(); } });
+          })),
+        avisoPendentes()) : null
     ].filter(Boolean);
     corpo.replaceChildren(...(contarPendencias() ? secoes : [el("p", {}, "Tudo em dia. Nenhuma pendência. ✓"), ...secoes]));
   };

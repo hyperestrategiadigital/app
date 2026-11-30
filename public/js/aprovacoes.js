@@ -6,7 +6,7 @@
 // copyNova: a legenda editada pelo próprio cliente na revisão. Não troca a copy sozinha: toda resposta fica no post
 // como `respostaCliente` (pendente) até a equipe ver no Hoje → "Respostas dos clientes" e decidir (usar a legenda
 // do cliente ou manter a nossa). As etapas mudam na hora (aprovado → Aprovado; revisão → Em produção).
-import { el, avisar, abrirModal, fmtData } from "./ui.js";
+import { el, avisar, abrirModal, fmtData, botaoExcluirPendencia } from "./ui.js";
 import { dados, porId, salvarComId, salvarSub, listarSub, ouvirSub, excluirSub, atualizarSub, espacoInfo, identidade, atualizar, registrarAtividade } from "./db.js";
 import { eu, pode } from "./permissoes.js";
 import { postsDoMes, dataPost, nomeMes } from "./exportacao.js";
@@ -204,7 +204,15 @@ export function listaRespostas(abrirPost, aoMudar = () => {}) {
       ...posts.map((t) => el("article", { class: "item-resposta" },
         el("div", { class: "com-acao" },
           el("strong", {}, `${t.dataPublicacao ? fmtData(t.dataPublicacao, true) + " · " : ""}${t.titulo}`),
-          abrirPost ? el("button", { class: "link", onClick: () => abrirPost(t) }, "Abrir o post") : null),
+          el("div", { class: "acoes-esquerda" },
+            abrirPost ? el("button", { class: "link", onClick: () => abrirPost(t) }, "Abrir o post") : null,
+            // Excluir a pendência: a resposta sai da lista (a legenda da equipe fica); dá para desfazer
+            botaoExcluirPendencia(t.titulo, async () => {
+              const r = t.respostaCliente;
+              await resolverResposta(t);
+              setTimeout(() => { montar(); aoMudar(); }, 300);
+              avisar("Pendência excluída.", "ok", { desfazer: async () => { await atualizar("tarefas", t.id, { respostaCliente: r }); montar(); aoMudar(); } });
+            }))),
         blocoResposta(t, () => setTimeout(() => { montar(); aoMudar(); }, 300)))))));
   };
   montar();

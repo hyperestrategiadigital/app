@@ -372,6 +372,11 @@ test("aprovação por link: o cliente edita a legenda ou pede revisão; a equipe
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pe.copy)).toBe("Legenda do jeito da cliente");
   await expect(janela.locator(".item-resposta")).toHaveCount(1);
   await expect(janela.locator(".item-resposta")).toContainText("Trocar a foto por uma da fachada");
+  // 🗑 exclui a pendência; "Desfazer" traz de volta
+  await janela.getByRole("button", { name: "Excluir pendência: Post para revisar" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pr.respostaCliente ?? null)).toBe(null);
+  await page.locator(".aviso").getByRole("button", { name: /Desfazer/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pr.respostaCliente?.status)).toBe("ajuste");
   await page.keyboard.press("Escape");
   // No post: a resposta aparece no topo, com o botão para dar como vista
   await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "pr")); });
@@ -704,6 +709,32 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
   await expect(page.locator(".aviso-nao-salvo")).toBeVisible();
   await page.goto("/#/hoje");
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial.servicos.map((x) => x.nome))).toContain("Planejamento estratégico mensal");
+  expect(erros).toEqual([]);
+});
+
+test("Pendências: o 🗑 exclui cada pendência (proposta respondida, orçamento sem retorno, pedido de acesso) sem apagar o orçamento", async ({ page }) => {
+  const erros = await abrir(page);
+  await page.evaluate(async () => {
+    const db = await import("/js/db.js");
+    const item = [{ nome: "Serviço", qtd: 1, preco: 100, tipo: "unico", detalhes: [] }];
+    await db.salvarComId("orcamentos", "teste", { para: "Cliente Teste", titulo: "Proposta de teste", status: "aprovado", data: "2026-11-01", itens: item,
+      respostaProposta: { aceito: true, nome: "Fulano", em: Date.now(), vistoEm: 0 } });
+    await db.salvarComId("orcamentos", "parado", { para: "Cliente Parado", titulo: "Proposta parada", status: "enviado", data: "2026-11-01", enviadoEm: Date.now() - 6 * 86400000, itens: item });
+    await db.salvarComId("membros", "novo", { nome: "Pessoa Nova", email: "nova@exemplo.com", status: "pendente", papel: "basico", permissoes: [] });
+  });
+  await page.goto("/#/hoje");
+  await page.locator(".numero-pendencias").click();
+  const janela = page.locator(".modal").last();
+  await janela.getByRole("button", { name: "Excluir pendência: Proposta de teste" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/orcamentos"].teste.respostaProposta.vistoEm)).toBeGreaterThan(0);
+  await janela.getByRole("button", { name: "Excluir pendência: Proposta parada" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/orcamentos"].parado.pendenciaDispensada)).toBe(true);
+  await expect(janela.locator(".pendencia-proposta")).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(window.__store["espacos/hyper/orcamentos"]))).toEqual(expect.arrayContaining(["teste", "parado"]));
+  await janela.getByRole("button", { name: "Excluir pendência: Pessoa Nova" }).click();
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect.poll(() => page.evaluate(() => !!window.__store["espacos/hyper/membros"].novo)).toBe(false);
+  await expect(janela).toContainText("Ninguém esperando liberação");
   expect(erros).toEqual([]);
 });
 

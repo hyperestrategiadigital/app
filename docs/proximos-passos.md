@@ -61,6 +61,8 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 
 ## Feito
 
+- 30/11/2026: 🗑 para excluir qualquer pendência (respostas, propostas, orçamentos sem retorno, pedidos de acesso, agenda).
+
 - 30/11/2026 (UX do comercial): proposta por link com aceite e autorização de portfólio pelo cliente; respostas e orçamentos sem retorno em Pendências; quadros de Orçamentos filtram; Contrato na linha dos aprovados; modelos de orçamento; busca para adicionar serviço; serviços salvos sozinhos ao sair; explicação de "a partir de" e custos de terceiros na proposta.
 
 - 30/11/2026: duplicar orçamento (lista e janela); serviços inativos recolhidos, com "Excluir os inativos".
