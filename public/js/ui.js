@@ -293,3 +293,9 @@ export function linkExterno(url, rotulo) {
 export function normalizar(s) {
   return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
+
+/** Botão 🗑 de excluir uma pendência (tira da lista de Pendências; não apaga o post, o orçamento etc.). */
+export function botaoExcluirPendencia(rotulo, acao) {
+  return el("button", { class: "icone excluir-pendencia", type: "button", title: "Excluir pendência", "aria-label": `Excluir pendência: ${rotulo}`,
+    onClick: async (e) => { e.stopPropagation(); e.currentTarget.disabled = true; try { await acao(); } catch (err) { console.error(err); avisar("Não deu para excluir a pendência.", "erro"); } } }, "🗑\uFE0E");
+}

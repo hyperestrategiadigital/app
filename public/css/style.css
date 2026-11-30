@@ -1117,3 +1117,6 @@ button.numero.numero-pendencias small { display: block; margin-top: 4px; font-si
 button.numero { text-align: left; font: inherit; color: var(--cor-texto); width: 100%; display: block; }
 button.numero:hover, button.numero:focus-visible { background: var(--cor-superficie); color: var(--cor-texto); box-shadow: 0 0 0 2px var(--hyper-gelo), var(--sombra); }
 .busca-servico { max-width: 320px; }
+.excluir-pendencia { color: var(--cor-texto-suave); }
+.excluir-pendencia:hover { color: var(--cor-alerta); }
+.lista-pedidos li.com-acao { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

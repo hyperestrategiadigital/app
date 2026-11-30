@@ -5,7 +5,7 @@
 //   emailUrl, expiraEm, criadoEm, atualizadoEm, resposta?, aplicadaEm? }
 // resposta (o cliente grava uma vez): { aceito: true | false, nome, autorizaPortfolio, comentario, em }
 // A resposta volta para o orçamento (`respostaProposta`) e aparece em Pendências até alguém marcar como vista.
-import { el, avisar, abrirModal, hojeISO, addDias, fmtData } from "./ui.js";
+import { el, avisar, abrirModal, hojeISO, addDias, fmtData, botaoExcluirPendencia } from "./ui.js";
 import { dados, porId, salvarComId, atualizar, espacoInfo } from "./db.js";
 import { ehAdmin } from "./permissoes.js";
 import { documentoOrcamento } from "./comercial.js";
@@ -85,12 +85,12 @@ export const propostasRespondidas = () => (ehAdmin() ? orcamentosReais().filter(
 /** Validade da proposta (data + dias), ou "" sem validade. */
 export const validadeAte = (o) => (o.validade ? addDias(o.data || hojeISO(), Number(o.validade)) : "");
 
-/** Enviados sem resposta há mais de 3 dias, ou com a validade vencida (some por 3 dias com "Lembrar depois"). */
+/** Enviados sem resposta há mais de 3 dias, ou com a validade vencida (some por 3 dias com "Lembrar depois"; 🗑 tira de vez). */
 export function orcamentosSemRetorno() {
   if (!ehAdmin()) return [];
   const hoje = hojeISO();
   const limite = Date.now() - DIAS_SEM_RETORNO * 86400000;
-  return orcamentosReais().filter((o) => o.status === "enviado" && !(o.respostaProposta && !o.respostaProposta.vistoEm)
+  return orcamentosReais().filter((o) => o.status === "enviado" && !o.pendenciaDispensada && !(o.respostaProposta && !o.respostaProposta.vistoEm)
     && (!o.lembrarEm || o.lembrarEm <= hoje)
     && ((o.enviadoEm && o.enviadoEm < limite) || (validadeAte(o) && validadeAte(o) < hoje)));
 }
@@ -105,7 +105,8 @@ export function listaPendenciasComercial(aoMudar, fechar) {
   const respondidas = propostasRespondidas().map((o) => {
     const r = o.respostaProposta;
     return el("li", { class: "pendencia-proposta" },
-      el("div", {}, el("strong", {}, o.titulo || o.para), ` · ${o.para}`),
+      el("div", { class: "com-acao" }, el("div", {}, el("strong", {}, o.titulo || o.para), ` · ${o.para}`),
+        botaoExcluirPendencia(o.titulo || o.para, async () => { await visto(o); avisar("Pendência excluída.", "ok", { desfazer: async () => { await atualizar("orcamentos", o.id, { respostaProposta: { ...r, vistoEm: 0 } }); aoMudar(); } }); })),
       el("p", {}, r.aceito ? `✓ Aceita por ${r.nome || "o cliente"} em ${fmtData(hojeISO(new Date(r.em)))}` : `✎ ${r.nome || "O cliente"} pediu ajuste: “${r.comentario || "sem comentário"}”`,
         r.aceito && r.pediuPortfolio ? (r.autorizaPortfolio ? " · autorizou o portfólio" : " · não autorizou o portfólio") : ""),
       el("div", { class: "acoes-esquerda" },
@@ -118,7 +119,11 @@ export function listaPendenciasComercial(aoMudar, fechar) {
     const vencida = validadeAte(o) && validadeAte(o) < hoje;
     const dias = o.enviadoEm ? Math.floor((Date.now() - o.enviadoEm) / 86400000) : 0;
     return el("li", { class: "pendencia-proposta" },
-      el("div", {}, el("strong", {}, o.titulo || o.para), ` · ${o.para}`),
+      el("div", { class: "com-acao" }, el("div", {}, el("strong", {}, o.titulo || o.para), ` · ${o.para}`),
+        botaoExcluirPendencia(o.titulo || o.para, async () => {
+          await atualizar("orcamentos", o.id, { pendenciaDispensada: true }); aoMudar();
+          avisar("Pendência excluída. O orçamento continua em Orçamentos.", "ok", { desfazer: async () => { await atualizar("orcamentos", o.id, { pendenciaDispensada: false }); aoMudar(); } });
+        })),
       el("p", {}, vencida ? `Validade vencida em ${fmtData(validadeAte(o))}, sem resposta.` : `Enviado há ${dias} dias, sem resposta. Vale um retorno ao cliente.`),
       el("div", { class: "acoes-esquerda" },
         el("button", { class: "secundario mini", onClick: () => abrirOrc(o) }, "Abrir orçamento"),
