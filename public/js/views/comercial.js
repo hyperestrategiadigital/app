@@ -3,7 +3,7 @@
 import { el, avisar, formulario, abrirModal, confirmar, fecharModais, hojeISO, fmtMoeda, normalizar } from "../ui.js";
 import { dados, porId, contrato, salvarComId, criar, atualizar, opcoesClientes } from "../db.js";
 import { STATUS_ORCAMENTO, CATEGORIAS_FIN } from "../constantes.js";
-import { tabelasPreco, precoNa, lerTabelaColada, juntarTabela } from "../comercial.js";
+import { tabelasPreco, precoNa, lerTabelaColada, juntarTabela, tipoPreco, ativo, tempoEquivalente, horaReferencia, pedidoMinimo } from "../comercial.js";
 import { configComercial, servicosCatalogo, servicoPorNome, SERVICOS_PADRAO, MODELO_CONTRATO, textoContrato, documentoContrato, abrirParaPDF, baixarWord, totaisOrcamento, documentoOrcamento, despesasFixas, textoPagamento, entregasDe } from "../comercial.js";
 
 import { garantirMes } from "../recorrencias.js";
@@ -141,23 +141,24 @@ function previaContrato(titulo, texto) {
 
 export function abrirOrcamentoNovo(o = {}) {
   const editando = !!o.id;
-  const catalogo = servicosCatalogo();
+  // Só os serviços ativos aparecem para escolher (os inativos continuam nos orçamentos antigos, que guardam os próprios valores)
+  const catalogo = servicosCatalogo().filter(ativo);
   const estado = {
     para: o.para || "", clienteId: o.clienteId || "", titulo: o.titulo || "", data: o.data || hojeISO(), validade: o.validade ?? 15,
-    desconto: o.desconto ?? 0, status: o.status || "rascunho", apresentacao: o.apresentacao || "", sobre: o.sobre || "",
+    desconto: o.desconto ?? 0, acrescimo: o.acrescimo ?? 0, recorrente: o.recorrente ?? false, motivoAcrescimo: o.motivoAcrescimo ?? "urgência", status: o.status || "rascunho", apresentacao: o.apresentacao || "", sobre: o.sobre || "",
     organizacao: o.organizacao ?? o.observacoes ?? "", parcelas: o.parcelas ?? 1, descontoAvista: o.descontoAvista ?? 0, condicoes: o.condicoes || "",
     itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || (i.descricao ? [i.descricao] : []))] })),
     tabela: o.tabela || tabelasPreco()[0] || ""
   };
-  if (!estado.itens.length) estado.itens.push(itemDe(catalogo[0], 1, estado.tabela));
+  if (!estado.itens.length) estado.itens.push(itemDe(catalogo[0], 1, estado.tabela, estado.recorrente));
   // Tabela de preço (ex.: a cidade): trocar refaz os preços dos itens que vêm da tabela
   const tabela = tabelasPreco().length ? el("select", { "aria-label": "Tabela de preço", onChange: (e) => {
     estado.tabela = e.target.value;
-    for (const item of estado.itens) { const s = catalogo.find((x) => x.nome === item.nome); if (s && !s.sobConsulta) item.preco = precoNa(s, estado.tabela); }
+    for (const item of estado.itens) { const s = catalogo.find((x) => x.nome === item.nome); if (s && tipoPreco(s) !== "sob_orcamento") item.preco = precoNa(s, estado.tabela, item.variacao); }
     desenhar();
   } }, tabelasPreco().map((t) => el("option", { value: t, selected: t === estado.tabela }, t))) : null;
   // Serviços agrupados por categoria, com o preço da tabela escolhida
-  const rotuloServico = (s) => `${s.nome} · ${s.sobConsulta ? "sob consulta" : precoNa(s, estado.tabela) ? `${fmtMoeda(precoNa(s, estado.tabela))}${s.tipo === "mensal" ? "/mês" : s.unidade ? ` / ${s.unidade.toLowerCase()}` : ""}` : "sem preço"}`;
+  const rotuloServico = (s) => `${s.nome} · ${tipoPreco(s) === "sob_orcamento" ? "sob orçamento" : precoNa(s, estado.tabela) ? `${tipoPreco(s) === "a_partir" ? "a partir de " : ""}${fmtMoeda(precoNa(s, estado.tabela))}${s.tipo === "mensal" ? "/mês" : s.unidade ? ` / ${s.unidade.toLowerCase()}` : ""}` : "sem preço"}`;
   const opcoesServicos = (atual) => {
     const grupos = {};
     for (const s of catalogo) (grupos[s.categoria || ""] ??= []).push(s);
@@ -186,31 +187,58 @@ export function abrirOrcamentoNovo(o = {}) {
       t.unico ? el("strong", {}, `${fmtMoeda(t.unico)} no projeto`) : null,
       t.mensal ? el("strong", {}, `${fmtMoeda(t.mensal)}/mês`) : null,
       !t.mensal && !t.unico ? el("span", { class: "subtitulo" }, "Coloque os preços dos serviços.") : null,
-      Number(estado.desconto) ? el("span", { class: "subtitulo" }, `com ${estado.desconto}% de desconto sobre a tabela`) : null].filter(Boolean));
+      Number(estado.desconto) ? el("span", { class: "subtitulo" }, `com ${estado.desconto}% de desconto sobre a tabela`) : null,
+      Number(estado.acrescimo) ? el("span", { class: "subtitulo" }, `com ${estado.acrescimo}% de acréscimo${estado.motivoAcrescimo ? ` (${estado.motivoAcrescimo})` : ""}`) : null,
+      t.diretoCliente ? el("span", { class: "subtitulo" }, `+ ${fmtMoeda(t.diretoCliente)} pagos direto pelo cliente (fora do total)`) : null,
+      pedidoMinimo() && !t.mensal && t.unico && t.unico < pedidoMinimo() ? el("span", { class: "faixa-aviso" }, `Abaixo do pedido mínimo avulso (${fmtMoeda(pedidoMinimo())}).`) : null,
+      // Só para a equipe (não vai na proposta): custos e margem; sem custo cadastrado, não calcula
+      (t.mensal || t.unico) ? el("span", { class: "resumo-interno" }, t.custo ? `Custos: ${fmtMoeda(t.custo)}` : "",
+        t.margem != null ? ` · Margem estimada: ${fmtMoeda(t.margem)}` : " · Margem não calculada (faltam custos dos serviços)",
+        horaReferencia() ? ` · ≈ ${tempoEquivalente(t.mensal + t.unico - t.custo)} de trabalho na hora de referência` : "") : null].filter(Boolean));
     condicoes.placeholder = textoPagamento(estado) || "Ex.: Pagamento em 2x ou 5% de desconto à vista";
   }
   function desenhar() {
     lista.replaceChildren(...estado.itens.map((item, i) => {
+      const s = catalogo.find((x) => x.nome === item.nome);
       const nome = el("select", { "aria-label": "Serviço", onChange: (e) => {
-        const s = catalogo.find((x) => x.nome === e.target.value);
-        estado.itens[i] = s ? itemDe(s, item.qtd, estado.tabela) : { ...item, nome: "", detalhes: [] };
+        const n = catalogo.find((x) => x.nome === e.target.value);
+        estado.itens[i] = n ? itemDe(n, item.qtd, estado.tabela, estado.recorrente) : { ...item, nome: "", detalhes: [], variacao: "", custo: 0 };
         desenhar();
       } }, [...opcoesServicos(item.nome),
-        el("option", { value: "", selected: !catalogo.some((s) => s.nome === item.nome) }, "Outro (escrever)")]);
-      const livre = el("input", { placeholder: "Nome do item (ex.: Produção de 2 vídeos)", value: item.nome, "aria-label": "Nome do item", onInput: (e) => (item.nome = e.target.value) });
+        el("option", { value: "", selected: !s }, "Outro (escrever)")]);
+      const livre = s ? null : el("input", { placeholder: "Nome do item (ex.: Produção de 2 vídeos)", value: item.nome, "aria-label": "Nome do item", onInput: (e) => (item.nome = e.target.value) });
+      // Variações do mesmo serviço (período, plataforma, duração…): cada uma com o seu preço
+      const variacao = s?.variacoes?.length ? el("select", { "aria-label": "Variação", onChange: (e) => { item.variacao = e.target.value; item.preco = precoNa(s, estado.tabela, item.variacao); desenhar(); } },
+        [["", s.variacaoPadrao || "Padrão"], ...s.variacoes.map((v) => [v.nome, v.nome])].map(([v, r]) => el("option", { value: v, selected: v === (item.variacao || "") }, r))) : null;
       const num = (k, rotulo) => el("input", { type: "number", step: "0.01", min: "0", value: item[k] ?? "", "aria-label": rotulo, title: rotulo, onInput: (e) => { item[k] = Number(e.target.value) || 0; atualizarTotais(); } });
-      const tipo = el("select", { "aria-label": "Cobrança", onChange: (e) => { item.tipo = e.target.value; atualizarTotais(); } },
-        [["unico", "no projeto"], ["mensal", "por mês"]].map(([v, r]) => el("option", { value: v, selected: (item.tipo || "mensal") === v }, r)));
-      const detalhes = el("textarea", { rows: 3, placeholder: "Entregas, uma por linha (aparecem no escopo)", "aria-label": "Entregas" });
-      detalhes.value = (item.detalhes || []).join("\n");
-      detalhes.addEventListener("input", () => (item.detalhes = detalhes.value.split("\n").map((l) => l.trim()).filter(Boolean)));
-      const nota = el("input", { placeholder: "Observação em itálico (opcional). Ex.: Um total de 14 criativos e 3 roteiros.", value: item.nota || "", "aria-label": "Observação do item", onInput: (e) => (item.nota = e.target.value) });
+      // Cobrança: no projeto, por mês, repasse de terceiro (a Hyper contrata e repassa) ou pago direto pelo cliente (fica fora do total)
+      const cobranca = el("select", { "aria-label": "Cobrança", onChange: (e) => {
+        const v = e.target.value;
+        item.terceiro = v === "terceiro" ? "hyper" : v === "direto" ? "cliente" : "";
+        item.tipo = v === "mensal" ? "mensal" : "unico";
+        atualizarTotais();
+      } }, [["unico", "no projeto"], ["mensal", "por mês"], ["terceiro", "repasse de terceiro"], ["direto", "pago direto pelo cliente"]]
+        .map(([v, r]) => el("option", { value: v, selected: v === (item.terceiro === "hyper" ? "terceiro" : item.terceiro === "cliente" ? "direto" : item.tipo || "mensal") }, r)));
+      // Um campo só: cada linha é uma entrega; a linha que começa com "Obs:" vira a observação em itálico
+      const texto = el("textarea", { rows: 2, placeholder: "Entregas, uma por linha. Para a observação em itálico, comece a linha com Obs: (ex.: Obs: Um total de 14 criativos e 3 roteiros.)", "aria-label": "Entregas e observações" });
+      texto.value = [...(item.detalhes || []), item.nota ? `Obs: ${item.nota}` : ""].filter(Boolean).join("\n");
+      const ajustarAltura = () => (texto.rows = Math.min(10, Math.max(2, texto.value.split("\n").length)));
+      ajustarAltura();
+      texto.addEventListener("input", () => {
+        ajustarAltura();
+        const linhas = texto.value.split("\n").map((l) => l.trim()).filter(Boolean);
+        item.nota = linhas.filter((l) => /^obs\s*:/i.test(l)).map((l) => l.replace(/^obs\s*:\s*/i, "")).join(" ");
+        item.detalhes = linhas.filter((l) => !/^obs\s*:/i.test(l));
+      });
+      const precoRotulo = item.aPartir ? "A partir de" : item.unidade && item.tipo !== "mensal" ? `Preço / ${item.unidade.toLowerCase()}` : "Preço";
       return el("div", { class: "item-orcamento" },
-        el("div", { class: "item-nome" }, nome, catalogo.some((s) => s.nome === item.nome) ? null : livre, detalhes, nota),
-        el("label", { class: "item-num" }, el("span", {}, item.unidade && item.tipo !== "mensal" ? `Preço / ${item.unidade.toLowerCase()}` : "Preço"), num("preco", "Preço (R$)")),
-        el("label", { class: "item-qtd" }, el("span", {}, "Qtd."), num("qtd", "Quantidade")),
-        tipo,
-        el("button", { class: "icone", "aria-label": "Remover item", onClick: () => { estado.itens.splice(i, 1); desenhar(); } }, "✕"));
+        el("div", { class: "item-linha" },
+          el("div", { class: "item-servico" }, nome, variacao, livre),
+          el("label", { class: "item-num" }, el("span", {}, precoRotulo), num("preco", "Preço (R$)")),
+          el("label", { class: "item-qtd" }, el("span", {}, "Qtd."), num("qtd", "Quantidade")),
+          el("label", { class: "item-cobranca" }, el("span", {}, "Cobrança"), cobranca),
+          el("button", { class: "icone", "aria-label": "Remover item", onClick: () => { estado.itens.splice(i, 1); desenhar(); } }, "✕")),
+        texto);
     }));
     atualizarTotais();
   }
@@ -233,15 +261,19 @@ export function abrirOrcamentoNovo(o = {}) {
       campo("Para quem", para), campo("Cliente cadastrado", cliente),
       campo("Nome do projeto", entrada("titulo", { placeholder: "Ex.: Aniversário de 1 ano da marca" })), campo("Situação", status),
       campo("Data", entrada("data", { type: "date" })), campo("Validade (dias)", entrada("validade", { type: "number", min: "0" })),
-      tabela ? campo("Tabela de preço (cidade)", tabela) : null,
+      tabela ? campo("Tabela de preço", tabela) : null,
+      campo("Tipo de proposta", el("select", { "aria-label": "Tipo de proposta", onChange: (e) => { estado.recorrente = e.target.value === "mensal"; } },
+        [["pontual", "Projeto pontual"], ["mensal", "Mensal (recorrente): itens novos vêm por mês"]].map(([v, r]) => el("option", { value: v, selected: (estado.recorrente ? "mensal" : "pontual") === v }, r)))),
       campo("Apresentação (abre a proposta)", entrada("apresentacao", { tag: "textarea", rows: 3, placeholder: "O que é o projeto e o que a Hyper vai fazer." }), ""),
       campo("Sobre a proposta", entrada("sobre", { tag: "textarea", rows: 2, placeholder: "O que está incluído e o que já faz parte do mensal (opcional)." }), "")),
     el("h3", { class: "form-secao" }, "Escopo e investimento"),
     lista,
-    el("div", { class: "acoes-esquerda" }, el("button", { class: "secundario mini", onClick: () => { estado.itens.push(itemDe(catalogo[0], 1, estado.tabela)); desenhar(); } }, "+ Item"),
+    el("div", { class: "acoes-esquerda" }, el("button", { class: "secundario mini", onClick: () => { estado.itens.push(itemDe(catalogo[0], 1, estado.tabela, estado.recorrente)); desenhar(); } }, "+ Item"),
       el("a", { class: "link", href: "#/financeiro/configurar", onClick: () => fechar() }, "Editar a tabela de preços")),
     el("div", { class: "form-grade" },
       campo("Desconto sobre a tabela (%)", entrada("desconto", { type: "number", min: "0", max: "100", step: "0.5" })),
+      campo("Acréscimo (%)", entrada("acrescimo", { type: "number", min: "0", max: "200", step: "1", placeholder: "Ex.: 30 para urgência" })),
+      campo("Motivo do acréscimo", entrada("motivoAcrescimo", { placeholder: "urgência" })),
       campo("Parcelas", entrada("parcelas", { type: "number", min: "1", max: "12" })),
       campo("Desconto à vista (%)", entrada("descontoAvista", { type: "number", min: "0", max: "100", step: "0.5" })),
       campo("Condições de pagamento (vazio = automático)", condicoes, "")),
@@ -260,8 +292,10 @@ export function abrirOrcamentoNovo(o = {}) {
       } }, "Salvar e baixar PDF"))), { largo: true });
 }
 
-function itemDe(s, qtd = 1, tabela = "") {
-  return s ? { nome: s.nome, detalhes: [...entregasDe(s)], nota: "", preco: s.sobConsulta ? 0 : precoNa(s, tabela), qtd, tipo: s.tipo || "mensal", unidade: s.unidade || "" }
+function itemDe(s, qtd = 1, tabela = "", recorrente = false) {
+  return s ? { nome: s.nome, detalhes: [...entregasDe(s)], nota: "", preco: tipoPreco(s) === "sob_orcamento" ? 0 : precoNa(s, tabela), qtd,
+    tipo: recorrente && !s.terceiro && !/projeto|perfil|campanha/i.test(s.unidade || "") ? "mensal" : s.tipo || "mensal", unidade: s.unidade || "",
+    variacao: "", aPartir: tipoPreco(s) === "a_partir", custo: Number(s.custoEstimado) || 0, terceiro: s.terceiro ? "hyper" : "" }
     : { nome: "", detalhes: [], nota: "", preco: 0, qtd, tipo: "unico" };
 }
 
@@ -286,6 +320,9 @@ export function abaConfigurar() {
 
   // Dados da Hyper
   const hyper = { nome: "", documento: "", cidade: "", foro: "", instagram: "", email: "", whatsapp: "", slogan: "", ...(cfg.contratada || {}) };
+  const condicoesGerais = el("textarea", { id: "condicoes-gerais", rows: 5, placeholder: "Uma por linha. Ex.: Até duas rodadas de alteração dentro do briefing aprovado." });
+  condicoesGerais.value = cfg.condicoesGerais || "";
+  const pedidoMin = el("input", { id: "pedido-minimo", type: "number", min: "0", step: "1", value: cfg.pedidoMinimo ?? "", placeholder: "Ex.: 150" });
   const campoTexto = (obj, k, rotulo, dica, largura = "metade") => {
     const i = el("input", { value: obj[k] || "", placeholder: dica, onInput: (e) => (obj[k] = e.target.value) });
     return el("label", { class: `campo ${largura}` }, el("span", {}, rotulo), i);
@@ -293,13 +330,18 @@ export function abaConfigurar() {
   const reservaEntrada = el("input", { type: "number", min: "0", max: "100", value: cfg.reserva ?? "" });
 
   // Serviços (agrupados por categoria; um preço por tabela/cidade)
-  const servicos = (cfg.servicos?.length ? cfg.servicos : SERVICOS_PADRAO).map((s) => ({ ...s, precos: { ...(s.precos || {}) }, itens: [...(s.itens || [])] }));
+  const servicos = (cfg.servicos?.length ? cfg.servicos : SERVICOS_PADRAO).map((s) => ({ ...s, precos: { ...(s.precos || {}) }, itens: [...(s.itens || [])], variacoes: (s.variacoes || []).map((v) => ({ ...v, precos: { ...(v.precos || {}) } })) }));
+  let hora = cfg.horaReferencia ?? "";
   let tabelas = [...tabelasPreco()];
   const listaServicos = el("div", { class: "lista-config" });
   const busca = el("input", { type: "search", placeholder: "Buscar serviço…", "aria-label": "Buscar serviço", onInput: () => desenharServicos() });
-  const precoTexto = (s) => s.sobConsulta ? "sob consulta"
-    : tabelas.length ? tabelas.map((t) => `${t} ${s.precos?.[t] != null ? fmtMoeda(s.precos[t]) : "—"}`).join(" · ")
-    : s.preco ? fmtMoeda(s.preco) : "sem preço";
+  const precoTexto = (s) => tipoPreco(s) === "sob_orcamento" ? "sob orçamento"
+    : (tipoPreco(s) === "a_partir" ? "a partir de " : "") + (tabelas.length ? tabelas.map((t) => `${t} ${s.precos?.[t] != null ? fmtMoeda(s.precos[t]) : "—"}`).join(" · ")
+    : s.preco ? fmtMoeda(s.preco) : "sem preço");
+  // Variações (uma por linha): "Trimestral | 850 | 1150" (preços na ordem das tabelas)
+  const textoVariacoes = (s) => (s.variacoes || []).map((v) => [v.nome, ...(tabelas.length ? tabelas.map((t) => v.precos?.[t] ?? "") : [v.preco ?? ""])].join(" | ")).join("\n");
+  const lerVariacoes = (texto) => texto.split("\n").map((l) => l.split("|").map((c) => c.trim())).filter((c) => c[0]).map(([nome, ...precos]) => ({
+    nome, precos: Object.fromEntries((tabelas.length ? tabelas : ["_"]).map((t, i) => [t, Number(String(precos[i] || "").replace(/\./g, "").replace(",", "."))]).filter(([, v]) => Number.isFinite(v) && v > 0)) }));
   const porUnidade = (s) => s.tipo === "mensal" ? "/mês" : s.unidade ? ` / ${s.unidade.toLowerCase()}` : " (único)";
   const camposPreco = (s) => tabelas.length
     ? tabelas.map((t) => el("label", { class: "campo metade" }, el("span", {}, `Preço em ${t} (R$)`),
@@ -308,18 +350,28 @@ export function abaConfigurar() {
   const desenharServicos = () => {
     const q = busca.value.trim().toLowerCase();
     const grupos = {};
-    servicos.forEach((s, i) => { if (!q || `${s.nome} ${s.categoria || ""}`.toLowerCase().includes(q)) (grupos[s.categoria || "Sem categoria"] ??= []).push([s, i]); });
-    const ordem = Object.entries(grupos).sort(([a], [b]) => (a === "Sem categoria") - (b === "Sem categoria"));
+    // Inativos ficam num grupo próprio, no fim (continuam nos orçamentos e contratos antigos, mas não aparecem para escolher)
+    servicos.forEach((s, i) => { if (!q || `${s.nome} ${s.categoria || ""}`.toLowerCase().includes(q)) (grupos[ativo(s) ? s.categoria || "Sem categoria" : "Inativos"] ??= []).push([s, i]); });
+    const peso = (c) => (c === "Inativos" ? 2 : c === "Sem categoria" ? 1 : 0);
+    const ordem = Object.entries(grupos).sort(([a], [b]) => peso(a) - peso(b));
     listaServicos.replaceChildren(...ordem.map(([cat, itens]) => el("div", { class: "grupo-config" },
       el("h3", {}, `${cat} (${itens.length})`),
       ...itens.map(([s, i]) => el("details", { class: "item-config" },
-    el("summary", {}, el("strong", {}, s.nome || "Serviço novo"), el("span", { class: "subtitulo" }, ` · ${precoTexto(s)}${s.sobConsulta ? "" : porUnidade(s)}`)),
+    el("summary", {}, el("strong", {}, s.nome || "Serviço novo"), el("span", { class: "subtitulo" }, ` · ${precoTexto(s)}${tipoPreco(s) === "sob_orcamento" ? "" : porUnidade(s)}`),
+      s.variacoes?.length ? el("span", { class: "etiqueta" }, `${s.variacoes.length + 1} variações`) : null,
+      tempoEquivalente(s.preco) && tipoPreco(s) !== "sob_orcamento" ? el("span", { class: "subtitulo", title: "Tempo que esse preço paga na hora de referência" }, ` · ≈ ${tempoEquivalente(s.preco)}`) : null),
     el("div", { class: "form-grade" },
       campoTexto(s, "nome", "Nome", "Ex.: Gestão de tráfego pago", ""),
       campoTexto(s, "categoria", "Categoria", "Ex.: Design e criação gráfica"),
       campoTexto(s, "unidade", "Unidade", "Ex.: Conteúdo, Hora, Peça, Projeto"),
       ...camposPreco(s),
-      el("label", { class: "campo campo-check" }, el("input", { type: "checkbox", checked: !!s.sobConsulta, onChange: (e) => (s.sobConsulta = e.target.checked) }), el("span", {}, "Sob consulta (sem preço fixo)")),
+      el("label", { class: "campo metade" }, el("span", {}, "Tipo de preço"), el("select", { onChange: (e) => { s.tipoPreco = e.target.value; s.sobConsulta = e.target.value === "sob_orcamento"; } },
+        [["fixo", "Fixo"], ["a_partir", "A partir de (valor inicial)"], ["sob_orcamento", "Sob orçamento (sem preço)"]].map(([v, r]) => el("option", { value: v, selected: tipoPreco(s) === v }, r)))),
+      el("label", { class: "campo metade" }, el("span", {}, "Situação"), el("select", { onChange: (e) => (s.status = e.target.value) },
+        [["ativo", "Ativo (aparece no orçamento)"], ["inativo", "Inativo (só no histórico)"]].map(([v, r]) => el("option", { value: v, selected: (s.status || "ativo") === v }, r)))),
+      campoTexto(s, "variacaoPadrao", "Nome da variação padrão", "Ex.: Mensal, 1 hora (o preço acima)"),
+      el("label", { class: "campo" }, el("span", {}, `Outras variações (uma por linha: nome | ${tabelas.length ? tabelas.join(" | ") : "preço"})`),
+        (() => { const a = el("textarea", { rows: 3, placeholder: `Ex.: Trimestral | ${tabelas.length ? tabelas.map(() => "850").join(" | ") : "850"}` }); a.value = textoVariacoes(s); a.addEventListener("input", () => (s.variacoes = lerVariacoes(a.value))); return a; })()),
       el("label", { class: "campo metade" }, el("span", {}, "Cobrança"), el("select", { onChange: (e) => (s.tipo = e.target.value) },
         [["mensal", "Por mês"], ["unico", "Valor único (projeto)"]].map(([v, r]) => el("option", { value: v, selected: (s.tipo || "mensal") === v }, r)))),
       el("label", { class: "campo" }, el("span", {}, "Entregas na proposta (uma por linha)"),
@@ -327,24 +379,36 @@ export function abaConfigurar() {
       el("label", { class: "campo" }, el("span", {}, "Itens no contrato (um por linha)"),
         (() => { const a = el("textarea", { rows: 4 }); a.value = s.itens.join("\n"); a.addEventListener("input", () => (s.itens = a.value.split("\n").map((l) => l.trim()).filter(Boolean))); return a; })()),
       el("label", { class: "campo campo-check" }, el("input", { type: "checkbox", checked: !!s.trafego, onChange: (e) => (s.trafego = e.target.checked) }), el("span", {}, "É tráfego pago (inclui a cláusula da verba de anúncios)")),
+      // Operação (interno: não vai na proposta). Sem custo cadastrado, a margem do orçamento fica "não calculada".
+      el("details", { class: "campo operacao-servico" }, el("summary", {}, "Operação e custos (interno)"),
+        el("div", { class: "form-grade" },
+          el("label", { class: "campo metade" }, el("span", {}, "Tempo estimado (minutos)"), el("input", { type: "number", min: "0", value: s.tempoMin ?? "", onInput: (e) => (s.tempoMin = Number(e.target.value) || 0) })),
+          el("label", { class: "campo metade" }, el("span", {}, "Quem executa"), el("select", { onChange: (e) => (s.execucao = e.target.value) },
+            [["hyper", "Hyper"], ["terceiro", "Terceiro"], ["compartilhado", "Compartilhado"]].map(([v, r]) => el("option", { value: v, selected: (s.execucao || "hyper") === v }, r)))),
+          el("label", { class: "campo metade" }, el("span", {}, "Custo estimado por unidade (R$)"), el("input", { type: "number", step: "0.01", min: "0", value: s.custoEstimado ?? "", onInput: (e) => (s.custoEstimado = Number(e.target.value) || 0) })),
+          el("label", { class: "campo metade" }, el("span", {}, "Rodadas de alteração inclusas"), el("input", { type: "number", min: "0", value: s.rodadas ?? "", onInput: (e) => (s.rodadas = Number(e.target.value) || 0) })),
+          el("label", { class: "campo campo-check" }, el("input", { type: "checkbox", checked: !!s.terceiro, onChange: (e) => (s.terceiro = e.target.checked) }), el("span", {}, "É custo de terceiro (ex.: cachê de influenciador): entra no orçamento como repasse")),
+          el("label", { class: "campo" }, el("span", {}, "Observações internas"), (() => { const a = el("textarea", { rows: 2 }); a.value = s.obsInterna || ""; a.addEventListener("input", () => (s.obsInterna = a.value)); return a; })()))),
       el("button", { class: "perigo-texto", onClick: () => { servicos.splice(i, 1); desenharServicos(); } }, "Remover serviço")))))));
   };
   desenharServicos();
-  const salvarServicos = () => salvar({ servicos: servicos.filter((s) => s.nome.trim()).map((s) => ({ ...s, precos: Object.fromEntries(Object.entries(s.precos || {}).filter(([, v]) => v != null)) })), tabelas }, "Serviços salvos.");
+  const salvarServicos = () => salvar({ servicos: servicos.filter((s) => s.nome.trim()).map((s) => ({ ...s, precos: Object.fromEntries(Object.entries(s.precos || {}).filter(([, v]) => v != null)) })), tabelas, horaReferencia: Number(hora) || 0 }, "Serviços salvos.");
 
   /** Colar a tabela inteira (de um documento ou planilha): atualiza preços dos que já existem e acrescenta os novos. */
   const colarTabela = () => {
     const texto = el("textarea", { rows: 10, id: "tabela-colada", placeholder: "Cole aqui a tabela (Serviço · Unidade · Itararé · Curitiba). O título que vem antes de cada tabela vira a categoria." });
     const previa = el("div", { class: "previa-briefing" });
     let lida = null;
-    const tirarOutros = el("input", { type: "checkbox", id: "tirar-fora-da-tabela" });
+    const tirarOutros = el("input", { type: "checkbox", id: "tirar-fora-da-tabela" }); // inativa (não apaga): orçamentos e contratos antigos continuam
     const foraDaTabela = () => servicos.filter((s) => !lida?.servicos.some((n) => n.nome.toLowerCase() === s.nome.toLowerCase()));
     const caixaTirar = el("label", { class: "campo campo-check", hidden: true }, tirarOutros, el("span", {}));
     const botao = el("button", { class: "confirmar", disabled: true, onClick: async () => {
-      const base = tirarOutros.checked ? servicos.filter((s) => !foraDaTabela().includes(s)) : servicos;
+      const fora = foraDaTabela();
+      const base = tirarOutros.checked ? servicos.map((s) => (fora.includes(s) ? { ...s, status: "inativo" } : s)) : servicos;
       const r = juntarTabela(base, lida);
       servicos.splice(0, servicos.length, ...r.servicos.map((s) => ({ ...s, precos: { ...(s.precos || {}) }, itens: [...(s.itens || [])] })));
-      tabelas = [...new Set([...tabelas, ...lida.tabelas])];
+      // A tabela colada é a referência oficial: as tabelas (ex.: Interior, Capital) passam a ser as dela
+      if (lida.tabelas.length) tabelas = [...lida.tabelas];
       await salvarServicos();
       fecharColar(); desenharServicos(); entradaTabelas.value = tabelas.join(", ");
       avisar(`Tabela aplicada: ${r.novos} serviço(s) novo(s), ${r.atualizados} atualizado(s).`);
@@ -354,7 +418,7 @@ export function abaConfigurar() {
       botao.disabled = !lida.servicos.length;
       const fora = lida.servicos.length ? foraDaTabela() : [];
       caixaTirar.hidden = !fora.length;
-      caixaTirar.lastChild.textContent = `Tirar os ${fora.length} serviço(s) que não estão nesta tabela: ${fora.map((s) => s.nome).join(", ")}`;
+      caixaTirar.lastChild.textContent = `Inativar os ${fora.length} serviço(s) que não estão nesta tabela (saem do orçamento, mas não são apagados): ${fora.map((s) => s.nome).join(", ")}`;
       const cats = [...new Set(lida.servicos.map((s) => s.categoria || "Sem categoria"))];
       const r = lida.servicos.length ? juntarTabela(servicos, lida) : null;
       previa.replaceChildren(...(lida.servicos.length ? [
@@ -402,12 +466,20 @@ export function abaConfigurar() {
         campoTexto(hyper, "slogan", "Frase do rodapé", "Conteúdo e estratégia digital para pequenos e grandes negócios!"),
         el("label", { class: "campo metade" }, el("span", {}, "Reserva sobre as receitas (%)"), reservaEntrada)),
       el("p", { class: "subtitulo" }, "A reserva (ex.: 30% para impostos e caixa) aparece no Financeiro como \"livre após a reserva\"."),
-      el("button", { onClick: () => salvar({ contratada: hyper, reserva: Number(reservaEntrada.value) || 0 }, "Dados salvos.") }, "Salvar")),
+      el("h3", { class: "form-secao" }, "Regras comerciais"),
+      el("div", { class: "form-grade" },
+        el("label", { class: "campo" }, el("span", {}, "Condições gerais (vão no fim de toda proposta, uma por linha)"), condicoesGerais),
+        el("label", { class: "campo metade" }, el("span", {}, "Pedido mínimo avulso (R$)"), pedidoMin),
+        el("p", { class: "subtitulo campo" }, "O orçamento só de serviços pontuais abaixo do pedido mínimo mostra um aviso (não impede).")),
+      el("button", { onClick: () => salvar({ contratada: hyper, reserva: Number(reservaEntrada.value) || 0, condicoesGerais: condicoesGerais.value.trim(), pedidoMinimo: Number(pedidoMin.value) || 0 }, "Dados salvos.") }, "Salvar")),
     el("section", { class: "bloco" },
       el("h2", {}, "Serviços e preços"),
       el("p", { class: "subtitulo" }, "Usados para montar orçamentos e contratos. O preço é só a sugestão: dá para mudar em cada orçamento. Com mais de uma tabela (ex.: uma por cidade), cada orçamento escolhe a sua."),
       el("div", { class: "form-grade" },
-        el("label", { class: "campo" }, el("span", {}, "Tabelas de preço (separadas por vírgula; ex.: as cidades)"), entradaTabelas)),
+        el("label", { class: "campo" }, el("span", {}, "Tabelas de preço (separadas por vírgula; ex.: Interior, Capital)"), entradaTabelas),
+        el("label", { class: "campo metade" }, el("span", {}, "Hora de referência (R$)"), el("input", { id: "hora-referencia", type: "number", min: "0", step: "1", value: hora, placeholder: "Ex.: 120",
+          onInput: (e) => (hora = e.target.value) })),
+        el("p", { class: "subtitulo campo" }, "Hora de referência: para ver quanto tempo de trabalho cada preço paga (ex.: R$ 30 a R$ 120/h = 15 min). Não é custo nem lucro.")),
       el("div", { class: "acoes-esquerda" }, busca, el("button", { class: "secundario mini", onClick: colarTabela }, "Colar tabela de preços")),
       listaServicos,
       el("div", { class: "acoes" },
