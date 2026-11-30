@@ -61,6 +61,8 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 
 ## Feito
 
+- 30/11/2026: duplicar orçamento (lista e janela); serviços inativos recolhidos, com "Excluir os inativos".
+
 - 30/11/2026 (contrato 2027): minuta nova; escopo detalhado vindo do orçamento; Anexo I com blocos por serviço (tráfego, conteúdo, audiovisual, influência, sites, automação, consultoria), autorização de portfólio e condições da negociação; situação do contrato (gerado → assinado → ativo…) e cópia assinada que não muda.
 
 - 11/2026: IA só para copy; datas comemorativas por marca; campanhas; escopo; importação de briefing na marca.

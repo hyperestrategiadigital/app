@@ -360,6 +360,7 @@ export function abrirOrcamentoNovo(o = {}) {
     el("div", { class: "acoes" },
       el("button", { class: "secundario", onClick: async () => { if (await salvar()) { fechar(); avisar("Orçamento salvo."); } } }, "Salvar"),
       el("button", { class: "secundario", onClick: async () => { const s = await salvar(); if (s) baixarWord(await documentoOrcamento(s), nomeArquivo(`orcamento ${s.titulo || ""} ${s.para}`)); } }, "⬇ Word"),
+      editando ? el("button", { class: "secundario", title: "Cria uma cópia deste orçamento para ajustar", onClick: async () => { const s = await salvar(); if (s) { fechar(); await duplicarOrcamento(s); } } }, "⧉ Duplicar") : null,
       editando ? el("button", { class: "secundario", onClick: async () => { const s = await salvar(); if (s) { fechar(); await contratoDoOrcamento(s); } } }, "📄 Gerar contrato") : null,
       el("button", { class: "confirmar", onClick: async () => {
         if (!estado.para.trim()) { avisar("Diga para quem é o orçamento.", "erro"); return; }
@@ -368,6 +369,16 @@ export function abrirOrcamentoNovo(o = {}) {
         if (!(await pdf)) avisar("Permita pop-ups para este site para gerar o PDF.", "erro");
         else avisar("Orçamento salvo.");
       } }, "Salvar e baixar PDF"))), { largo: true });
+}
+
+/** Duplica o orçamento (rascunho com data de hoje) e abre a cópia para ajustar. */
+export async function duplicarOrcamento(o) {
+  const { id, criadoEm, atualizadoEm, ...resto } = o;
+  const copia = { ...resto, titulo: `${o.titulo || o.descricao || o.para} (cópia)`, status: "rascunho", data: hojeISO(),
+    itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || [])] })) };
+  const ref = await criar("orcamentos", copia);
+  avisar("Orçamento duplicado. Ajuste o que mudar e salve.");
+  abrirOrcamentoNovo({ ...copia, id: ref.id });
 }
 
 function itemDe(s, qtd = 1, tabela = "", recorrente = false) {
@@ -438,9 +449,24 @@ export function abaConfigurar() {
     servicos.forEach((s, i) => { if (!q || `${s.nome} ${s.categoria || ""}`.toLowerCase().includes(q)) (grupos[ativo(s) ? s.categoria || "Sem categoria" : "Inativos"] ??= []).push([s, i]); });
     const peso = (c) => (c === "Inativos" ? 2 : c === "Sem categoria" ? 1 : 0);
     const ordem = Object.entries(grupos).sort(([a], [b]) => peso(a) - peso(b));
-    listaServicos.replaceChildren(...ordem.map(([cat, itens]) => el("div", { class: "grupo-config" },
+    // Inativos: recolhidos e com "Excluir" (orçamentos e contratos antigos guardam os próprios valores, não dependem do catálogo)
+    const excluirInativos = async () => {
+      const n = servicos.filter((s) => !ativo(s)).length;
+      if (!(await confirmar(`Excluir os ${n} serviços inativos do catálogo? Orçamentos e contratos antigos não mudam.`))) return;
+      servicos.splice(0, servicos.length, ...servicos.filter(ativo));
+      await salvarServicos();
+      desenharServicos();
+    };
+    listaServicos.replaceChildren(...ordem.map(([cat, itens]) => cat === "Inativos"
+      ? el("details", { class: "grupo-config grupo-inativos" },
+          el("summary", {}, el("strong", {}, `Inativos (${itens.length})`), el("span", { class: "subtitulo" }, " · não aparecem no orçamento")),
+          el("div", { class: "acoes-esquerda" }, el("button", { class: "perigo mini", onClick: excluirInativos }, `Excluir os ${itens.length} inativos`)),
+          ...itens.map(([s, i]) => cartaoServico(s, i)))
+      : el("div", { class: "grupo-config" },
       el("h3", {}, `${cat} (${itens.length})`),
-      ...itens.map(([s, i]) => el("details", { class: "item-config" },
+      ...itens.map(([s, i]) => cartaoServico(s, i)))));
+  };
+  const cartaoServico = (s, i) => el("details", { class: "item-config" },
     el("summary", {}, el("strong", {}, s.nome || "Serviço novo"), el("span", { class: "subtitulo" }, ` · ${precoTexto(s)}${tipoPreco(s) === "sob_orcamento" ? "" : porUnidade(s)}`),
       s.variacoes?.length ? el("span", { class: "etiqueta" }, `${s.variacoes.length + 1} variações`) : null,
       tempoEquivalente(s.preco) && tipoPreco(s) !== "sob_orcamento" ? el("span", { class: "subtitulo", title: "Tempo que esse preço paga na hora de referência" }, ` · ≈ ${tempoEquivalente(s.preco)}`) : null),
@@ -473,8 +499,7 @@ export function abaConfigurar() {
           el("label", { class: "campo metade" }, el("span", {}, "Rodadas de alteração inclusas"), el("input", { type: "number", min: "0", value: s.rodadas ?? "", onInput: (e) => (s.rodadas = Number(e.target.value) || 0) })),
           el("label", { class: "campo campo-check" }, el("input", { type: "checkbox", checked: !!s.terceiro, onChange: (e) => (s.terceiro = e.target.checked) }), el("span", {}, "É custo de terceiro (ex.: cachê de influenciador): entra no orçamento como repasse")),
           el("label", { class: "campo" }, el("span", {}, "Observações internas"), (() => { const a = el("textarea", { rows: 2 }); a.value = s.obsInterna || ""; a.addEventListener("input", () => (s.obsInterna = a.value)); return a; })()))),
-      el("button", { class: "perigo-texto", onClick: () => { servicos.splice(i, 1); desenharServicos(); } }, "Remover serviço")))))));
-  };
+      el("button", { class: "perigo-texto", onClick: () => { servicos.splice(i, 1); desenharServicos(); } }, "Remover serviço")));
   desenharServicos();
   const salvarServicos = () => salvar({ servicos: servicos.filter((s) => s.nome.trim()).map((s) => ({ ...s, precos: Object.fromEntries(Object.entries(s.precos || {}).filter(([, v]) => v != null)) })), tabelas, horaReferencia: Number(hora) || 0 }, "Serviços salvos.");
 

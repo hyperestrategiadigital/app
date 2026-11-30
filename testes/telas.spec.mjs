@@ -557,6 +557,40 @@ test("contrato do orçamento: escopo detalhado, anexo só com os serviços contr
   expect(erros).toEqual([]);
 });
 
+test("orçamento: duplicar cria um rascunho igual para ajustar; serviços inativos recolhidos e excluídos de uma vez", async ({ page }) => {
+  const erros = await abrir(page);
+  await page.evaluate(async () => {
+    const db = await import("/js/db.js");
+    await db.salvarComId("config", "comercial", { servicos: [
+      { id: "s1", nome: "Serviço ativo", categoria: "Conteúdo", tipo: "mensal", preco: 100 },
+      { id: "s2", nome: "Serviço velho A", categoria: "Conteúdo", tipo: "mensal", preco: 50, status: "inativo" },
+      { id: "s3", nome: "Serviço velho B", categoria: "Conteúdo", tipo: "unico", preco: 70, status: "inativo" }] });
+    await db.salvarComId("orcamentos", "o1", { para: "Cliente Fictício", titulo: "Lançamento + landing page", status: "aprovado", data: "2026-11-01",
+      itens: [{ nome: "Serviço ativo", qtd: 1, preco: 100, tipo: "mensal", detalhes: ["Entrega"] }, { nome: "Landing page", qtd: 1, preco: 900, tipo: "unico", detalhes: [] }] });
+  });
+  await page.goto("/#/financeiro/orcamentos");
+  await page.getByRole("button", { name: "Duplicar o orçamento de Cliente Fictício" }).click();
+  await expect(page.locator(".modal")).toContainText("Lançamento + landing page (cópia)");
+  await page.locator(".item-orcamento", { has: page.locator("input[value='Landing page']") }).getByRole("button", { name: "Remover item" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => Object.keys(window.__store["espacos/hyper/orcamentos"]).length)).toBe(2);
+  const [orig, copia] = await page.evaluate(() => { const o = window.__store["espacos/hyper/orcamentos"]; return [o.o1, Object.entries(o).find(([k]) => k !== "o1")[1]]; });
+  expect(orig.itens).toHaveLength(2);
+  expect(copia).toMatchObject({ para: "Cliente Fictício", status: "rascunho", titulo: "Lançamento + landing page (cópia)" });
+  expect(copia.itens.map((i) => i.nome)).toEqual(["Serviço ativo"]);
+  // Inativos recolhidos no fim; um botão exclui todos
+  await page.goto("/#/financeiro/configurar");
+  const inativos = page.locator(".grupo-inativos");
+  await expect(inativos.locator("> summary")).toContainText("Inativos (2)");
+  await expect(inativos.getByText("Serviço velho A")).toBeHidden();
+  await inativos.locator("> summary").click();
+  await inativos.getByRole("button", { name: "Excluir os 2 inativos" }).click();
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial.servicos.map((x) => x.nome))).toEqual(["Serviço ativo"]);
+  await expect(page.locator(".grupo-inativos")).toHaveCount(0);
+  expect(erros).toEqual([]);
+});
+
 test("orçamento: monta com os serviços do catálogo e calcula o total com desconto", async ({ page }) => {
   await abrir(page);
   await page.goto("/#/financeiro/orcamentos");
@@ -1487,7 +1521,7 @@ test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamen
   expect(servicos.filter((x) => x.status === "inativo")).toHaveLength(6);
   // Lista agrupada por categoria e com busca
   await expect(page.locator(".grupo-config h3", { hasText: "Criação (4)" })).toHaveCount(1);
-  await expect(page.locator(".grupo-config h3", { hasText: "Inativos (6)" })).toHaveCount(1);
+  await expect(page.locator(".grupo-inativos > summary")).toContainText("Inativos (6)");
   await page.getByPlaceholder("Buscar serviço…").fill("consultoria");
   await expect(page.locator(".grupo-config .item-config")).toHaveCount(1);
 

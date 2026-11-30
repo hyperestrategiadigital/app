@@ -1,6 +1,6 @@
 // Financeiro: receitas e despesas do mês, mensalidades automáticas e orçamentos.
 import { garantirMes } from "../recorrencias.js";
-import { abrirGeradorContrato, abrirOrcamentoNovo, abaConfigurar, mudarStatusContrato, verContratoAssinado } from "./comercial.js";
+import { abrirGeradorContrato, abrirOrcamentoNovo, duplicarOrcamento, abaConfigurar, mudarStatusContrato, verContratoAssinado } from "./comercial.js";
 import { reserva, despesasFixas, textoVencimento, documentoOrcamento, abrirParaPDF, STATUS_CONTRATO } from "../comercial.js";
 import { ehAdmin } from "../permissoes.js";
 import { el, formulario, confirmar, avisar, hojeISO, fmtData, fmtMoeda, vazio, fecharModais } from "../ui.js";
@@ -176,6 +176,7 @@ export function render({ params, estado, renderizar }) {
         el("span", { class: "data-mini" }, fmtData(o.data, true)), el("strong", {}, o.para),
         el("span", { class: "resumo-texto" }, o.descricao || ""),
         el("span", { class: "valor" }, o.itens ? [o.valorMensal ? fmtMoeda(o.valorMensal) + "/mês" : "", o.valorUnico ? fmtMoeda(o.valorUnico) + " único" : ""].filter(Boolean).join(" + ") : fmtMoeda(o.valor) + (o.recorrente ? "/mês" : "")),
+        ehAdmin() ? el("button", { class: "secundario mini", title: "Duplicar este orçamento", "aria-label": `Duplicar o orçamento de ${o.para}`, onClick: (e) => { e.stopPropagation(); duplicarOrcamento(o); } }, "⧉") : null,
         o.itens ? el("button", { class: "secundario mini", title: "Baixar a proposta em PDF", onClick: async (e) => { e.stopPropagation(); if (!(await abrirParaPDF(documentoOrcamento(o)))) avisar("Permita pop-ups para este site.", "erro"); } }, "PDF") : null,
         el("span", { class: `etiqueta st-orc-${o.status}` }, STATUS_ORCAMENTO.find(([v]) => v === o.status)?.[1] || o.status))))
       : vazio("Nenhum orçamento registrado.")
