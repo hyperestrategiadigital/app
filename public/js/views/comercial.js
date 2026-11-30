@@ -3,6 +3,7 @@
 import { el, avisar, formulario, abrirModal, confirmar, fecharModais, hojeISO, fmtMoeda, normalizar } from "../ui.js";
 import { dados, porId, contrato, salvarComId, criar, atualizar, opcoesClientes } from "../db.js";
 import { STATUS_ORCAMENTO, CATEGORIAS_FIN } from "../constantes.js";
+import { tabelasPreco, precoNa, lerTabelaColada, juntarTabela } from "../comercial.js";
 import { configComercial, servicosCatalogo, servicoPorNome, SERVICOS_PADRAO, MODELO_CONTRATO, textoContrato, documentoContrato, abrirParaPDF, baixarWord, totaisOrcamento, documentoOrcamento, despesasFixas, textoPagamento, entregasDe } from "../comercial.js";
 
 import { garantirMes } from "../recorrencias.js";
@@ -145,9 +146,24 @@ export function abrirOrcamentoNovo(o = {}) {
     para: o.para || "", clienteId: o.clienteId || "", titulo: o.titulo || "", data: o.data || hojeISO(), validade: o.validade ?? 15,
     desconto: o.desconto ?? 0, status: o.status || "rascunho", apresentacao: o.apresentacao || "", sobre: o.sobre || "",
     organizacao: o.organizacao ?? o.observacoes ?? "", parcelas: o.parcelas ?? 1, descontoAvista: o.descontoAvista ?? 0, condicoes: o.condicoes || "",
-    itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || (i.descricao ? [i.descricao] : []))] }))
+    itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || (i.descricao ? [i.descricao] : []))] })),
+    tabela: o.tabela || tabelasPreco()[0] || ""
   };
-  if (!estado.itens.length) estado.itens.push(itemDe(catalogo[0]));
+  if (!estado.itens.length) estado.itens.push(itemDe(catalogo[0], 1, estado.tabela));
+  // Tabela de preço (ex.: a cidade): trocar refaz os preços dos itens que vêm da tabela
+  const tabela = tabelasPreco().length ? el("select", { "aria-label": "Tabela de preço", onChange: (e) => {
+    estado.tabela = e.target.value;
+    for (const item of estado.itens) { const s = catalogo.find((x) => x.nome === item.nome); if (s && !s.sobConsulta) item.preco = precoNa(s, estado.tabela); }
+    desenhar();
+  } }, tabelasPreco().map((t) => el("option", { value: t, selected: t === estado.tabela }, t))) : null;
+  // Serviços agrupados por categoria, com o preço da tabela escolhida
+  const rotuloServico = (s) => `${s.nome} · ${s.sobConsulta ? "sob consulta" : precoNa(s, estado.tabela) ? `${fmtMoeda(precoNa(s, estado.tabela))}${s.tipo === "mensal" ? "/mês" : s.unidade ? ` / ${s.unidade.toLowerCase()}` : ""}` : "sem preço"}`;
+  const opcoesServicos = (atual) => {
+    const grupos = {};
+    for (const s of catalogo) (grupos[s.categoria || ""] ??= []).push(s);
+    const opcao = (s) => el("option", { value: s.nome, selected: s.nome === atual }, rotuloServico(s));
+    return Object.entries(grupos).map(([cat, l]) => cat ? el("optgroup", { label: cat }, l.map(opcao)) : l.map(opcao)).flat();
+  };
 
   const campo = (rotulo, entrada, largura = "metade") => el("label", { class: `campo ${largura}` }, el("span", {}, rotulo), entrada);
   const entrada = (k, { tag = "input", ...attrs } = {}) => {
@@ -177,9 +193,9 @@ export function abrirOrcamentoNovo(o = {}) {
     lista.replaceChildren(...estado.itens.map((item, i) => {
       const nome = el("select", { "aria-label": "Serviço", onChange: (e) => {
         const s = catalogo.find((x) => x.nome === e.target.value);
-        estado.itens[i] = s ? itemDe(s, item.qtd) : { ...item, nome: "", detalhes: [] };
+        estado.itens[i] = s ? itemDe(s, item.qtd, estado.tabela) : { ...item, nome: "", detalhes: [] };
         desenhar();
-      } }, [...catalogo.map((s) => el("option", { value: s.nome, selected: s.nome === item.nome }, `${s.nome}${s.preco ? ` · ${fmtMoeda(s.preco)}${s.tipo === "unico" ? "" : "/mês"}` : ""}`)),
+      } }, [...opcoesServicos(item.nome),
         el("option", { value: "", selected: !catalogo.some((s) => s.nome === item.nome) }, "Outro (escrever)")]);
       const livre = el("input", { placeholder: "Nome do item (ex.: Produção de 2 vídeos)", value: item.nome, "aria-label": "Nome do item", onInput: (e) => (item.nome = e.target.value) });
       const num = (k, rotulo) => el("input", { type: "number", step: "0.01", min: "0", value: item[k] ?? "", "aria-label": rotulo, title: rotulo, onInput: (e) => { item[k] = Number(e.target.value) || 0; atualizarTotais(); } });
@@ -191,7 +207,7 @@ export function abrirOrcamentoNovo(o = {}) {
       const nota = el("input", { placeholder: "Observação em itálico (opcional). Ex.: Um total de 14 criativos e 3 roteiros.", value: item.nota || "", "aria-label": "Observação do item", onInput: (e) => (item.nota = e.target.value) });
       return el("div", { class: "item-orcamento" },
         el("div", { class: "item-nome" }, nome, catalogo.some((s) => s.nome === item.nome) ? null : livre, detalhes, nota),
-        el("label", { class: "item-num" }, el("span", {}, "Preço"), num("preco", "Preço (R$)")),
+        el("label", { class: "item-num" }, el("span", {}, item.unidade && item.tipo !== "mensal" ? `Preço / ${item.unidade.toLowerCase()}` : "Preço"), num("preco", "Preço (R$)")),
         el("label", { class: "item-qtd" }, el("span", {}, "Qtd."), num("qtd", "Quantidade")),
         tipo,
         el("button", { class: "icone", "aria-label": "Remover item", onClick: () => { estado.itens.splice(i, 1); desenhar(); } }, "✕"));
@@ -217,11 +233,12 @@ export function abrirOrcamentoNovo(o = {}) {
       campo("Para quem", para), campo("Cliente cadastrado", cliente),
       campo("Nome do projeto", entrada("titulo", { placeholder: "Ex.: Aniversário de 1 ano da marca" })), campo("Situação", status),
       campo("Data", entrada("data", { type: "date" })), campo("Validade (dias)", entrada("validade", { type: "number", min: "0" })),
+      tabela ? campo("Tabela de preço (cidade)", tabela) : null,
       campo("Apresentação (abre a proposta)", entrada("apresentacao", { tag: "textarea", rows: 3, placeholder: "O que é o projeto e o que a Hyper vai fazer." }), ""),
       campo("Sobre a proposta", entrada("sobre", { tag: "textarea", rows: 2, placeholder: "O que está incluído e o que já faz parte do mensal (opcional)." }), "")),
     el("h3", { class: "form-secao" }, "Escopo e investimento"),
     lista,
-    el("div", { class: "acoes-esquerda" }, el("button", { class: "secundario mini", onClick: () => { estado.itens.push(itemDe(catalogo[0])); desenhar(); } }, "+ Item"),
+    el("div", { class: "acoes-esquerda" }, el("button", { class: "secundario mini", onClick: () => { estado.itens.push(itemDe(catalogo[0], 1, estado.tabela)); desenhar(); } }, "+ Item"),
       el("a", { class: "link", href: "#/financeiro/configurar", onClick: () => fechar() }, "Editar a tabela de preços")),
     el("div", { class: "form-grade" },
       campo("Desconto sobre a tabela (%)", entrada("desconto", { type: "number", min: "0", max: "100", step: "0.5" })),
@@ -243,8 +260,8 @@ export function abrirOrcamentoNovo(o = {}) {
       } }, "Salvar e baixar PDF"))), { largo: true });
 }
 
-function itemDe(s, qtd = 1) {
-  return s ? { nome: s.nome, detalhes: [...entregasDe(s)], nota: "", preco: Number(s.preco) || 0, qtd, tipo: s.tipo || "mensal" }
+function itemDe(s, qtd = 1, tabela = "") {
+  return s ? { nome: s.nome, detalhes: [...entregasDe(s)], nota: "", preco: s.sobConsulta ? 0 : precoNa(s, tabela), qtd, tipo: s.tipo || "mensal", unidade: s.unidade || "" }
     : { nome: "", detalhes: [], nota: "", preco: 0, qtd, tipo: "unico" };
 }
 
@@ -275,14 +292,34 @@ export function abaConfigurar() {
   };
   const reservaEntrada = el("input", { type: "number", min: "0", max: "100", value: cfg.reserva ?? "" });
 
-  // Serviços
-  const servicos = (cfg.servicos?.length ? cfg.servicos : SERVICOS_PADRAO).map((s) => ({ ...s, itens: [...(s.itens || [])] }));
+  // Serviços (agrupados por categoria; um preço por tabela/cidade)
+  const servicos = (cfg.servicos?.length ? cfg.servicos : SERVICOS_PADRAO).map((s) => ({ ...s, precos: { ...(s.precos || {}) }, itens: [...(s.itens || [])] }));
+  let tabelas = [...tabelasPreco()];
   const listaServicos = el("div", { class: "lista-config" });
-  const desenharServicos = () => listaServicos.replaceChildren(...servicos.map((s, i) => el("details", { class: "item-config" },
-    el("summary", {}, el("strong", {}, s.nome || "Serviço novo"), el("span", { class: "subtitulo" }, ` · ${s.preco ? fmtMoeda(s.preco) : "sem preço"}${s.tipo === "unico" ? " (único)" : "/mês"}`)),
+  const busca = el("input", { type: "search", placeholder: "Buscar serviço…", "aria-label": "Buscar serviço", onInput: () => desenharServicos() });
+  const precoTexto = (s) => s.sobConsulta ? "sob consulta"
+    : tabelas.length ? tabelas.map((t) => `${t} ${s.precos?.[t] != null ? fmtMoeda(s.precos[t]) : "—"}`).join(" · ")
+    : s.preco ? fmtMoeda(s.preco) : "sem preço";
+  const porUnidade = (s) => s.tipo === "mensal" ? "/mês" : s.unidade ? ` / ${s.unidade.toLowerCase()}` : " (único)";
+  const camposPreco = (s) => tabelas.length
+    ? tabelas.map((t) => el("label", { class: "campo metade" }, el("span", {}, `Preço em ${t} (R$)`),
+        el("input", { type: "number", step: "0.01", value: s.precos?.[t] ?? "", onInput: (e) => { s.precos[t] = e.target.value === "" ? undefined : Number(e.target.value) || 0; if (t === tabelas[0]) s.preco = Number(e.target.value) || 0; } })))
+    : [el("label", { class: "campo metade" }, el("span", {}, "Preço (R$)"), el("input", { type: "number", step: "0.01", value: s.preco || "", onInput: (e) => (s.preco = Number(e.target.value) || 0) }))];
+  const desenharServicos = () => {
+    const q = busca.value.trim().toLowerCase();
+    const grupos = {};
+    servicos.forEach((s, i) => { if (!q || `${s.nome} ${s.categoria || ""}`.toLowerCase().includes(q)) (grupos[s.categoria || "Sem categoria"] ??= []).push([s, i]); });
+    const ordem = Object.entries(grupos).sort(([a], [b]) => (a === "Sem categoria") - (b === "Sem categoria"));
+    listaServicos.replaceChildren(...ordem.map(([cat, itens]) => el("div", { class: "grupo-config" },
+      el("h3", {}, `${cat} (${itens.length})`),
+      ...itens.map(([s, i]) => el("details", { class: "item-config" },
+    el("summary", {}, el("strong", {}, s.nome || "Serviço novo"), el("span", { class: "subtitulo" }, ` · ${precoTexto(s)}${s.sobConsulta ? "" : porUnidade(s)}`)),
     el("div", { class: "form-grade" },
       campoTexto(s, "nome", "Nome", "Ex.: Gestão de tráfego pago", ""),
-      el("label", { class: "campo metade" }, el("span", {}, "Preço (R$)"), el("input", { type: "number", step: "0.01", value: s.preco || "", onInput: (e) => (s.preco = Number(e.target.value) || 0) })),
+      campoTexto(s, "categoria", "Categoria", "Ex.: Design e criação gráfica"),
+      campoTexto(s, "unidade", "Unidade", "Ex.: Conteúdo, Hora, Peça, Projeto"),
+      ...camposPreco(s),
+      el("label", { class: "campo campo-check" }, el("input", { type: "checkbox", checked: !!s.sobConsulta, onChange: (e) => (s.sobConsulta = e.target.checked) }), el("span", {}, "Sob consulta (sem preço fixo)")),
       el("label", { class: "campo metade" }, el("span", {}, "Cobrança"), el("select", { onChange: (e) => (s.tipo = e.target.value) },
         [["mensal", "Por mês"], ["unico", "Valor único (projeto)"]].map(([v, r]) => el("option", { value: v, selected: (s.tipo || "mensal") === v }, r)))),
       el("label", { class: "campo" }, el("span", {}, "Entregas na proposta (uma por linha)"),
@@ -290,8 +327,51 @@ export function abaConfigurar() {
       el("label", { class: "campo" }, el("span", {}, "Itens no contrato (um por linha)"),
         (() => { const a = el("textarea", { rows: 4 }); a.value = s.itens.join("\n"); a.addEventListener("input", () => (s.itens = a.value.split("\n").map((l) => l.trim()).filter(Boolean))); return a; })()),
       el("label", { class: "campo campo-check" }, el("input", { type: "checkbox", checked: !!s.trafego, onChange: (e) => (s.trafego = e.target.checked) }), el("span", {}, "É tráfego pago (inclui a cláusula da verba de anúncios)")),
-      el("button", { class: "perigo-texto", onClick: () => { servicos.splice(i, 1); desenharServicos(); } }, "Remover serviço")))));
+      el("button", { class: "perigo-texto", onClick: () => { servicos.splice(i, 1); desenharServicos(); } }, "Remover serviço")))))));
+  };
   desenharServicos();
+  const salvarServicos = () => salvar({ servicos: servicos.filter((s) => s.nome.trim()).map((s) => ({ ...s, precos: Object.fromEntries(Object.entries(s.precos || {}).filter(([, v]) => v != null)) })), tabelas }, "Serviços salvos.");
+
+  /** Colar a tabela inteira (de um documento ou planilha): atualiza preços dos que já existem e acrescenta os novos. */
+  const colarTabela = () => {
+    const texto = el("textarea", { rows: 10, id: "tabela-colada", placeholder: "Cole aqui a tabela (Serviço · Unidade · Itararé · Curitiba). O título que vem antes de cada tabela vira a categoria." });
+    const previa = el("div", { class: "previa-briefing" });
+    let lida = null;
+    const tirarOutros = el("input", { type: "checkbox", id: "tirar-fora-da-tabela" });
+    const foraDaTabela = () => servicos.filter((s) => !lida?.servicos.some((n) => n.nome.toLowerCase() === s.nome.toLowerCase()));
+    const caixaTirar = el("label", { class: "campo campo-check", hidden: true }, tirarOutros, el("span", {}));
+    const botao = el("button", { class: "confirmar", disabled: true, onClick: async () => {
+      const base = tirarOutros.checked ? servicos.filter((s) => !foraDaTabela().includes(s)) : servicos;
+      const r = juntarTabela(base, lida);
+      servicos.splice(0, servicos.length, ...r.servicos.map((s) => ({ ...s, precos: { ...(s.precos || {}) }, itens: [...(s.itens || [])] })));
+      tabelas = [...new Set([...tabelas, ...lida.tabelas])];
+      await salvarServicos();
+      fecharColar(); desenharServicos(); entradaTabelas.value = tabelas.join(", ");
+      avisar(`Tabela aplicada: ${r.novos} serviço(s) novo(s), ${r.atualizados} atualizado(s).`);
+    } }, "Aplicar e salvar");
+    texto.addEventListener("input", () => {
+      lida = lerTabelaColada(texto.value);
+      botao.disabled = !lida.servicos.length;
+      const fora = lida.servicos.length ? foraDaTabela() : [];
+      caixaTirar.hidden = !fora.length;
+      caixaTirar.lastChild.textContent = `Tirar os ${fora.length} serviço(s) que não estão nesta tabela: ${fora.map((s) => s.nome).join(", ")}`;
+      const cats = [...new Set(lida.servicos.map((s) => s.categoria || "Sem categoria"))];
+      const r = lida.servicos.length ? juntarTabela(servicos, lida) : null;
+      previa.replaceChildren(...(lida.servicos.length ? [
+        el("p", {}, el("strong", {}, `${lida.servicos.length} serviço(s)`), ` em ${cats.length} categoria(s)`, lida.tabelas.length ? `, com preços para ${lida.tabelas.join(" e ")}` : "", `: ${r.novos} novo(s) e ${r.atualizados} já existente(s), que terão preço, unidade e categoria atualizados (entregas e itens do contrato ficam).`),
+        el("ul", { class: "lista-previa-briefing" }, cats.map((c) => el("li", {}, `${c}: ${lida.servicos.filter((s) => (s.categoria || "Sem categoria") === c).length}`))),
+        lida.servicos.some((s) => s.sobConsulta) ? el("p", { class: "subtitulo" }, `Sob consulta: ${lida.servicos.filter((s) => s.sobConsulta).map((s) => s.nome).join(", ")}.`) : null
+      ].filter(Boolean) : [el("p", { class: "subtitulo" }, texto.value.trim() ? "Não achei nenhuma tabela. A primeira linha de cada tabela precisa ser o cabeçalho (Serviço, Unidade e as cidades), com as colunas separadas por tabulação, como sai ao copiar de um documento ou planilha." : "")]));
+    });
+    const fecharColar = abrirModal("Colar tabela de preços", el("div", { class: "importar-briefing" },
+      el("p", {}, "Copie a tabela do documento ou da planilha (pode ser tudo de uma vez, com os títulos e observações) e cole aqui. Serviços com o mesmo nome são atualizados; os outros continuam."),
+      texto, previa, caixaTirar, el("div", { class: "acoes" }, el("button", { class: "secundario negar", onClick: () => fecharColar() }, "Cancelar"), botao)), { largo: true });
+  };
+  const entradaTabelas = el("input", { id: "tabelas-preco", value: tabelas.join(", "), placeholder: "Ex.: Itararé, Curitiba", onChange: (e) => {
+    const novas = e.target.value.split(",").map((t) => t.trim()).filter(Boolean);
+    for (const s of servicos) for (const t of novas) if (s.precos?.[t] == null && !tabelas.length && s.preco) s.precos[t] = s.preco;
+    tabelas = novas; desenharServicos();
+  } });
 
   // Despesas fixas
   const fixas = despesasFixas().map((f) => ({ ...f }));
@@ -325,11 +405,14 @@ export function abaConfigurar() {
       el("button", { onClick: () => salvar({ contratada: hyper, reserva: Number(reservaEntrada.value) || 0 }, "Dados salvos.") }, "Salvar")),
     el("section", { class: "bloco" },
       el("h2", {}, "Serviços e preços"),
-      el("p", { class: "subtitulo" }, "Usados para montar orçamentos e contratos. O preço é só a sugestão: dá para mudar em cada orçamento."),
+      el("p", { class: "subtitulo" }, "Usados para montar orçamentos e contratos. O preço é só a sugestão: dá para mudar em cada orçamento. Com mais de uma tabela (ex.: uma por cidade), cada orçamento escolhe a sua."),
+      el("div", { class: "form-grade" },
+        el("label", { class: "campo" }, el("span", {}, "Tabelas de preço (separadas por vírgula; ex.: as cidades)"), entradaTabelas)),
+      el("div", { class: "acoes-esquerda" }, busca, el("button", { class: "secundario mini", onClick: colarTabela }, "Colar tabela de preços")),
       listaServicos,
       el("div", { class: "acoes" },
-        el("button", { class: "secundario mini", onClick: () => { servicos.push({ id: `s-${Date.now()}`, nome: "", tipo: "mensal", preco: 0, descricao: "", itens: [] }); desenharServicos(); listaServicos.lastChild.open = true; } }, "+ Serviço"),
-        el("button", { onClick: () => salvar({ servicos: servicos.filter((s) => s.nome.trim()) }, "Serviços salvos.") }, "Salvar serviços"))),
+        el("button", { class: "secundario mini", onClick: () => { servicos.push({ id: `s-${Date.now()}`, nome: "", categoria: "", unidade: "", tipo: "unico", preco: 0, precos: {}, descricao: "", itens: [] }); busca.value = ""; desenharServicos(); listaServicos.querySelector(".grupo-config:last-child details:last-child")?.setAttribute("open", ""); } }, "+ Serviço"),
+        el("button", { onClick: salvarServicos }, "Salvar serviços"))),
     el("section", { class: "bloco" },
       el("h2", {}, `Despesas fixas (${fmtMoeda(fixas.reduce((s, f) => s + (Number(f.valor) || 0), 0))}/mês)`),
       el("p", { class: "subtitulo" }, "Entram sozinhas em Receitas e despesas todo mês, no dia indicado. Descrição · valor · dia · categoria."),
