@@ -1,6 +1,6 @@
 // Financeiro: receitas e despesas do mês, mensalidades automáticas e orçamentos.
 import { garantirMes } from "../recorrencias.js";
-import { abrirGeradorContrato, abrirOrcamentoNovo, duplicarOrcamento, abaConfigurar, mudarStatusContrato, verContratoAssinado } from "./comercial.js";
+import { abrirGeradorContrato, abrirOrcamentoNovo, duplicarOrcamento, contratoDoOrcamento, abaConfigurar, mudarStatusContrato, verContratoAssinado } from "./comercial.js";
 import { reserva, despesasFixas, textoVencimento, documentoOrcamento, abrirParaPDF, STATUS_CONTRATO } from "../comercial.js";
 import { ehAdmin } from "../permissoes.js";
 import { el, formulario, confirmar, avisar, hojeISO, fmtData, fmtMoeda, vazio, fecharModais } from "../ui.js";
@@ -118,6 +118,46 @@ function abaContratos(estado) {
   ];
 }
 
+/**
+ * Orçamentos: os quadros do topo filtram a lista (clicar de novo tira o filtro); aprovados têm "Contrato" na linha;
+ * modelos (pacotes) ficam num grupo à parte, com "Usar".
+ */
+function abaOrcamentos(todos, estado, renderizar) {
+  const orcs = todos.filter((o) => !o.modelo);
+  const modelos = todos.filter((o) => o.modelo);
+  const valorOrc = (o) => (o.itens ? (o.valorUnico || 0) + (o.valorMensal || 0) : o.valor || 0);
+  const filtro = estado.filtroOrc || "";
+  const lista = filtro ? orcs.filter((o) => o.status === filtro) : orcs;
+  const admin = ehAdmin();
+  const linhaOrc = (o) => el("div", { class: "linha-tabela", onClick: () => (admin ? abrirOrcamentoNovo(o) : abrirOrcamento(o)) },
+    el("span", { class: "data-mini" }, fmtData(o.data, true)), el("strong", {}, o.para),
+    el("span", { class: "resumo-texto" }, o.descricao || ""),
+    o.respostaProposta && !o.respostaProposta.vistoEm ? el("span", { class: "etiqueta andamento", title: "Resposta do cliente pelo link" }, o.respostaProposta.aceito ? "✉ aceita" : "✉ pediu ajuste") : null,
+    el("span", { class: "valor" }, o.itens ? [o.valorMensal ? fmtMoeda(o.valorMensal) + "/mês" : "", o.valorUnico ? fmtMoeda(o.valorUnico) + " único" : ""].filter(Boolean).join(" + ") : fmtMoeda(o.valor) + (o.recorrente ? "/mês" : "")),
+    admin && o.status === "aprovado" && o.itens ? el("button", { class: "mini", title: "Gerar o contrato deste orçamento", onClick: (e) => { e.stopPropagation(); contratoDoOrcamento(o); } }, "📄 Contrato") : null,
+    admin ? el("button", { class: "secundario mini", title: "Duplicar este orçamento", "aria-label": `Duplicar o orçamento de ${o.para}`, onClick: (e) => { e.stopPropagation(); duplicarOrcamento(o); } }, "⧉") : null,
+    o.itens ? el("button", { class: "secundario mini", title: "Baixar a proposta em PDF", onClick: async (e) => { e.stopPropagation(); if (!(await abrirParaPDF(documentoOrcamento(o)))) avisar("Permita pop-ups para este site.", "erro"); } }, "PDF") : null,
+    el("span", { class: `etiqueta st-orc-${o.status}` }, STATUS_ORCAMENTO.find(([v]) => v === o.status)?.[1] || o.status));
+  return [
+    el("div", { class: "resumo" }, STATUS_ORCAMENTO.map(([s, r]) => {
+      const l = orcs.filter((o) => o.status === s);
+      return el("button", { type: "button", class: `numero clicavel ${s === "aprovado" ? "ok" : ""} ${filtro === s ? "ativo" : ""}`, "aria-pressed": String(filtro === s), title: filtro === s ? "Mostrar todos" : `Mostrar só: ${r}`,
+        onClick: () => { estado.filtroOrc = filtro === s ? "" : s; renderizar(); } },
+        el("strong", {}, `${l.length} · ${fmtMoeda(l.reduce((t, o) => t + valorOrc(o), 0))}`), el("span", {}, r));
+    })),
+    modelos.length && admin ? el("details", { class: "modelos-orcamento bloco" },
+      el("summary", {}, `Modelos de orçamento (${modelos.length})`),
+      el("p", { class: "subtitulo" }, "Pacotes prontos para começar um orçamento novo. Para criar: abra um orçamento e use ☆ Salvar como modelo."),
+      el("div", { class: "lista" }, modelos.map((m) => el("div", { class: "linha-tabela" },
+        el("strong", {}, m.titulo || m.para), el("span", { class: "resumo-texto" }, (m.itens || []).map((i) => i.nome).join(" + ")),
+        el("button", { class: "mini", onClick: () => duplicarOrcamento(m, { deModelo: true }) }, "Usar"),
+        el("button", { class: "secundario mini", onClick: () => abrirOrcamentoNovo(m) }, "Editar"),
+        el("button", { class: "perigo-texto", onClick: async () => { if (await confirmar(`Excluir o modelo "${m.titulo || m.para}"?`)) await excluir("orcamentos", m.id); } }, "Excluir"))))) : null,
+    filtro ? el("p", { class: "subtitulo" }, `Mostrando só: ${STATUS_ORCAMENTO.find(([v]) => v === filtro)?.[1]} (${lista.length}). `, el("button", { class: "link", onClick: () => { estado.filtroOrc = ""; renderizar(); } }, "Mostrar todos")) : null,
+    lista.length ? el("div", { class: "lista lista-orcamentos" }, lista.map(linhaOrc)) : vazio(filtro ? "Nenhum orçamento nesta situação." : "Nenhum orçamento registrado.")
+  ];
+}
+
 export function render({ params, estado, renderizar }) {
   estado.mes ??= hojeISO().slice(0, 7);
   if (params?.[0] && estado.abaLink !== params[0]) { estado.abaLink = params[0]; estado.aba = params[0]; }
@@ -149,7 +189,7 @@ export function render({ params, estado, renderizar }) {
     el("span", { class: `etiqueta ${f.status === "pago" ? "ok" : f.vencimento < hoje ? "alerta" : ""}` },
       f.status === "pago" ? "Pago" : f.vencimento < hoje ? "Vencido" : "Pendente"));
 
-  const orcs = [...dados.orcamentos].sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+  const orcs = [...dados.orcamentos].sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.criadoEm || 0) - (a.criadoEm || 0));
   const corpo = estado.aba === "contratos" ? abaContratos(estado) : estado.aba === "configurar" ? abaConfigurar() : estado.aba === "lancamentos" ? [
     el("div", { class: "resumo" },
       numero("Receitas previstas", fmtMoeda(soma(receitas))),
@@ -166,21 +206,7 @@ export function render({ params, estado, renderizar }) {
     el("div", { class: "com-acao" }, el("h2", {}, `Despesas (${despesas.length})`),
       doMes.some((f) => f.status !== "pago") ? el("button", { class: "secundario mini", onClick: () => quitarMes(doMes, estado.mes) }, "✓ Marcar o mês todo como pago") : null),
     despesas.length ? el("div", { class: "lista" }, despesas.map(linha)) : vazio("Nenhuma despesa neste mês.")
-  ] : [
-    el("div", { class: "resumo" }, STATUS_ORCAMENTO.map(([s, r]) => {
-      const l = orcs.filter((o) => o.status === s);
-      return numero(r, `${l.length} · ${fmtMoeda(soma(l))}`, s === "aprovado" ? "ok" : "");
-    })),
-    orcs.length ? el("div", { class: "lista" }, orcs.map((o) =>
-      el("div", { class: "linha-tabela", onClick: () => (ehAdmin() ? abrirOrcamentoNovo(o) : abrirOrcamento(o)) },
-        el("span", { class: "data-mini" }, fmtData(o.data, true)), el("strong", {}, o.para),
-        el("span", { class: "resumo-texto" }, o.descricao || ""),
-        el("span", { class: "valor" }, o.itens ? [o.valorMensal ? fmtMoeda(o.valorMensal) + "/mês" : "", o.valorUnico ? fmtMoeda(o.valorUnico) + " único" : ""].filter(Boolean).join(" + ") : fmtMoeda(o.valor) + (o.recorrente ? "/mês" : "")),
-        ehAdmin() ? el("button", { class: "secundario mini", title: "Duplicar este orçamento", "aria-label": `Duplicar o orçamento de ${o.para}`, onClick: (e) => { e.stopPropagation(); duplicarOrcamento(o); } }, "⧉") : null,
-        o.itens ? el("button", { class: "secundario mini", title: "Baixar a proposta em PDF", onClick: async (e) => { e.stopPropagation(); if (!(await abrirParaPDF(documentoOrcamento(o)))) avisar("Permita pop-ups para este site.", "erro"); } }, "PDF") : null,
-        el("span", { class: `etiqueta st-orc-${o.status}` }, STATUS_ORCAMENTO.find(([v]) => v === o.status)?.[1] || o.status))))
-      : vazio("Nenhum orçamento registrado.")
-  ];
+  ] : abaOrcamentos(orcs, estado, renderizar);
 
   return el("div", { class: "tela" },
     cabecalho("Financeiro", null,

@@ -206,6 +206,22 @@ service cloud.firestore {
         allow read, delete: if admin();
       }
 
+      // Proposta por link: quem tem o link (token) lê a proposta e responde uma vez (aceita ou pede ajuste), sem login, até expirar.
+      // Só administradores criam, leem a lista e marcam a resposta como aplicada.
+      match /propostas/{token} {
+        allow get: if resource.data.expiraEm > request.time.toMillis() || pode('financeiro');
+        allow list, create, delete: if pode('financeiro');
+        allow update: if pode('financeiro')
+          || (resource.data.expiraEm > request.time.toMillis() && !('resposta' in resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resposta'])
+              && request.resource.data.resposta.keys().hasOnly(['aceito', 'nome', 'autorizaPortfolio', 'comentario', 'em'])
+              && request.resource.data.resposta.aceito is bool
+              && request.resource.data.resposta.autorizaPortfolio is bool
+              && request.resource.data.resposta.nome is string && request.resource.data.resposta.nome.size() > 0 && request.resource.data.resposta.nome.size() <= 80
+              && request.resource.data.resposta.comentario is string && request.resource.data.resposta.comentario.size() <= 2000
+              && request.resource.data.resposta.em is int);
+      }
+
       // Aprovação do cliente por link: quem tem o link (token) vê os posts e responde, sem login, até expirar
       match /aprovacoes/{token} {
         function aprovacao() { return get(/databases/$(database)/documents/espacos/$(esp)/aprovacoes/$(token)).data; }

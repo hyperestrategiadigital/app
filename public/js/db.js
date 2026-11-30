@@ -32,7 +32,7 @@ function abrirBanco(id) {
 
 const TODAS = [
   "clientes", "marcas", "tarefas", "recorrencias", "compromissos", "membros", "campanhas",
-  "financeiro", "orcamentos", "contratos", "contasAds", "manutencoes", "aprovacoes", "config"
+  "financeiro", "orcamentos", "contratos", "contasAds", "manutencoes", "aprovacoes", "propostas", "config"
 ];
 
 /** Dados em memória: dados.clientes = [{ id, ...campos }]. `config` reúne documentos avulsos (equipe, agenda, manual…). */
@@ -375,7 +375,7 @@ const apagarEmLote = async (refs) => {
   }
 };
 /**
- * Faxina do banco (administrador, ao entrar): lixeira com mais de 30 dias, erros antigos e links de aprovação
+ * Faxina do banco (administrador, ao entrar): lixeira com mais de 30 dias, erros antigos, links de proposta vencidos e links de aprovação
  * vencidos há mais de 7 dias (com as imagens copiadas para eles, que ocupam espaço no plano gratuito).
  */
 export async function limparAntigos() {
@@ -391,6 +391,10 @@ export async function limparAntigos() {
       await apagarEmLote((snap?.docs || []).map((d) => d.ref));
     }
     await comPrazo(deleteDoc(doc(ref("aprovacoes"), a.id))).catch(() => {});
+  }
+  // Links de proposta vencidos há mais de 7 dias (a resposta já foi para o orçamento)
+  for (const p of (dados.propostas || []).filter((x) => (x.expiraEm || 0) < Date.now() - 7 * 86400000)) {
+    await comPrazo(deleteDoc(doc(ref("propostas"), p.id))).catch(() => {});
   }
   // Chave da OpenAI, que saiu do app (uma vez por navegador)
   try {

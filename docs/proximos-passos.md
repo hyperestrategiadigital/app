@@ -18,7 +18,7 @@ O repositório é público: nada de nomes de clientes, valores ou dados internos
 
 ## Catálogo 2027 (o que ficou para depois)
 
-- **Produtos comerciais (pacotes):** Projeto Escalada Digital, Estruturação Digital para Negócios Locais, Campanhas, Marca Pessoal, Produções Audiovisuais, Guia Hyper. Ideia: "modelos de orçamento" (um orçamento salvo como modelo, com os serviços e quantidades, para começar um novo a partir dele), sem preço fixo.
+- **Produtos comerciais (pacotes):** Projeto Escalada Digital, Estruturação Digital para Negócios Locais, Campanhas, Marca Pessoal, Produções Audiovisuais, Guia Hyper. Os modelos de orçamento já existem (30/11/2026): falta montar esses pacotes como modelos.
 - **Tempo real gasto por serviço:** o catálogo já guarda o tempo estimado (`tempoMin`); falta registrar o tempo efetivo nas tarefas para comparar.
 - **Contrato, próximos passos:** assinatura eletrônica integrada (hoje: baixar o PDF, assinar fora e marcar "Assinado" em Financeiro → Contratos); número do contrato e da proposta (`{{NUMERO_CONTRATO}}`, `{{NUMERO_PROPOSTA}}`); responsável pela aprovação e canais oficiais de comunicação; descrição contratual separada da comercial em cada serviço do catálogo (hoje o contrato usa as entregas da proposta); mais de um contrato por cliente ao mesmo tempo (hoje é um por cliente, com as cópias assinadas guardadas).
 - **Rentabilidade por cliente/contrato:** o orçamento já mostra custos e margem quando os custos estão cadastrados; levar isso para os contratos e o Financeiro.
@@ -60,6 +60,8 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 - Meta: `ads_read` na configuração do Login para Empresas (feito pelo Matheus em 26/11/2026).
 
 ## Feito
+
+- 30/11/2026 (UX do comercial): proposta por link com aceite e autorização de portfólio pelo cliente; respostas e orçamentos sem retorno em Pendências; quadros de Orçamentos filtram; Contrato na linha dos aprovados; modelos de orçamento; busca para adicionar serviço; serviços salvos sozinhos ao sair; explicação de "a partir de" e custos de terceiros na proposta.
 
 - 30/11/2026: duplicar orçamento (lista e janela); serviços inativos recolhidos, com "Excluir os inativos".
 

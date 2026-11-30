@@ -1,12 +1,14 @@
 // Pendências: tudo o que espera por alguém da equipe, num lugar só (card "Pendências" do Hoje e número no menu).
 // - respostas de clientes pelo link de aprovação (quem é do conteúdo): ver e decidir;
 // - pedidos de acesso de usuários novos ou de mais acesso (administradores): liberar em Usuários;
-// - compromissos esperando a Google Agenda.
+// - compromissos esperando a Google Agenda;
+// - propostas (administradores): respostas dos clientes pelo link e orçamentos enviados sem retorno.
 import { el, abrirModal } from "./ui.js";
 import { dados } from "./db.js";
 import { pode, ehAdmin } from "./permissoes.js";
 import { respostasPendentes, listaRespostas } from "./aprovacoes.js";
 import { avisoPendentes } from "./compromissos.js";
+import { contarPendenciasComercial, listaPendenciasComercial, propostasRespondidas, orcamentosSemRetorno } from "./propostas.js";
 import { hojeISO } from "./ui.js";
 
 const pedidosDeAcesso = () => (ehAdmin() ? dados.membros.filter((m) => m.status === "pendente" || m.pedido) : []);
@@ -14,7 +16,7 @@ const agendaEsperando = () => dados.compromissos.filter((c) => c.sincronizar && 
 
 /** Quantas pendências a pessoa tem agora (o número do card e do menu). */
 export function contarPendencias() {
-  return (pode("conteudo") ? respostasPendentes().length : 0) + pedidosDeAcesso().length + (agendaEsperando().length ? 1 : 0);
+  return (pode("conteudo") ? respostasPendentes().length : 0) + pedidosDeAcesso().length + (agendaEsperando().length ? 1 : 0) + contarPendenciasComercial();
 }
 
 /** Resumo curto para o card (ex.: "3 respostas de cliente · 1 pedido de acesso"). */
@@ -22,7 +24,8 @@ export function resumoPendencias() {
   const r = pode("conteudo") ? respostasPendentes().length : 0;
   const p = pedidosDeAcesso().length;
   const a = agendaEsperando().length;
-  return [r ? `${r} resposta(s) de cliente` : "", p ? `${p} pedido(s) de acesso` : "", a ? `${a} compromisso(s) na agenda` : ""].filter(Boolean).join(" · ");
+  const pr = propostasRespondidas().length, sr = orcamentosSemRetorno().length;
+  return [r ? `${r} resposta(s) de cliente` : "", pr ? `${pr} proposta(s) respondida(s)` : "", sr ? `${sr} orçamento(s) sem retorno` : "", p ? `${p} pedido(s) de acesso` : "", a ? `${a} compromisso(s) na agenda` : ""].filter(Boolean).join(" · ");
 }
 
 /** Janela com todas as pendências, em seções. */
@@ -35,6 +38,10 @@ export function abrirPendencias(abrirPost, aoMudar = () => {}) {
         el("h3", {}, `Respostas dos clientes (${respostasPendentes().length})`),
         el("p", { class: "subtitulo" }, "O que os clientes responderam pelo link de aprovação. Veja os pedidos e decida se usa a legenda sugerida."),
         listaRespostas(abrirPost, () => { montar(); aoMudar(); })) : null,
+      ehAdmin() ? el("section", { class: "secao-pendencias" },
+        el("h3", {}, `Propostas (${contarPendenciasComercial()})`),
+        el("p", { class: "subtitulo" }, "Respostas dos clientes pelo link da proposta e orçamentos enviados que ainda não tiveram retorno."),
+        listaPendenciasComercial(() => { montar(); aoMudar(); }, () => fechar())) : null,
       ehAdmin() ? el("section", { class: "secao-pendencias" },
         el("h3", {}, `Pedidos de acesso (${pedidos.length})`),
         pedidos.length ? el("ul", { class: "lista-pedidos" }, pedidos.map((m) => el("li", {},

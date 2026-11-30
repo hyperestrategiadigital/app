@@ -8,6 +8,7 @@ import { conectar, desconectar, aoMudar, pedirAcesso, arquivarAntigas, dados, es
 import { limparCriativosPublicados, indexarArtes } from "./arquivos.js";
 import { aplicarListas } from "./constantes.js";
 import { acompanharRespostas } from "./aprovacoes.js";
+import { aplicarPropostas } from "./propostas.js";
 import { contarPendencias } from "./pendencias.js";
 import { avisarAdmins, sincronizarAdmins } from "./emails.js";
 import { avatar, abrirTarefa } from "./views/componentes.js";
@@ -253,8 +254,9 @@ async function entrar(usuario) {
   }
 
   document.body.classList.remove("carregando");
-  pararDeOuvir = aoMudar(() => { montarUsuario(); renderizar(); if (ehAdmin()) tarefasDeAdmin(); if (!ehCliente()) acompanharRespostas(notificar); });
+  pararDeOuvir = aoMudar(() => { montarUsuario(); renderizar(); if (ehAdmin()) { tarefasDeAdmin(); aplicarPropostas(); } if (!ehCliente()) acompanharRespostas(notificar); });
   if (!ehCliente()) acompanharRespostas(notificar);
+  if (ehAdmin()) aplicarPropostas();
   renderizar();
   if (espacoInfo.boasVindas) avisar("Bem-vindo! Seu acesso já estava liberado pelo convite.");
   // Foto do Google como foto inicial (dá para trocar em Minha conta)
