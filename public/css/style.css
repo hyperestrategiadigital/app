@@ -787,11 +787,13 @@ img.avatar { object-fit: cover; padding: 0; }
 /* ---------------- Contratos, orçamentos e configurações do financeiro ---------------- */
 .previa-contrato { width: 100%; font-family: var(--fonte-texto); font-size: 13px; line-height: 1.5; }
 .itens-orcamento { display: grid; gap: 8px; margin-top: 10px; }
-.item-orcamento {
-  display: grid; grid-template-columns: minmax(0, 1fr) 110px 70px 100px auto; gap: 8px; align-items: end;
-  padding: 10px; border: 1px solid var(--hyper-gelo); border-radius: var(--raio-pequeno);
-}
-.item-orcamento .item-nome { display: grid; gap: 6px; min-width: 0; }
+/* Item do orçamento em duas linhas: serviço (e variação) · preço · qtd · cobrança · ✕ / entregas e observação */
+.item-orcamento { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--hyper-gelo); border-radius: var(--raio-pequeno); }
+.item-orcamento .item-linha { display: grid; grid-template-columns: minmax(0, 1fr) 110px 64px 170px auto; gap: 8px; align-items: end; }
+.item-orcamento .item-servico { display: flex; gap: 6px; min-width: 0; }
+.item-orcamento .item-servico > * { flex: 1 1 0; min-width: 0; }
+.item-orcamento textarea { width: 100%; }
+.resumo-interno { width: 100%; text-align: right; font-size: 12px; color: var(--cor-texto-suave); }
 .item-orcamento label span { display: block; font-size: 11px; color: var(--cor-texto-suave); }
 .totais-orcamento { display: flex; flex-wrap: wrap; gap: 16px; align-items: baseline; justify-content: flex-end; margin: 12px 0; font-size: 18px; color: var(--hyper-roxo); }
 .acoes-esquerda { display: flex; gap: 16px; align-items: center; margin-top: 8px; }
@@ -803,8 +805,9 @@ img.avatar { object-fit: cover; padding: 0; }
 .fixa { display: grid; grid-template-columns: minmax(0, 1.6fr) 110px 70px 140px auto; gap: 8px; align-items: center; }
 .linha-importar { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--hyper-gelo); }
 @media (max-width: 760px) {
-  .item-orcamento { grid-template-columns: 1fr 1fr; }
-  .item-orcamento .item-nome { grid-column: 1 / -1; }
+  .item-orcamento .item-linha { grid-template-columns: 1fr 70px auto; }
+  .item-orcamento .item-servico, .item-orcamento .item-cobranca { grid-column: 1 / -1; }
+  .item-orcamento .item-servico { flex-direction: column; }
   .fixa { grid-template-columns: 1fr 90px; }
   .linha-importar { grid-template-columns: 1fr; }
 }

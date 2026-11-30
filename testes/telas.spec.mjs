@@ -1409,7 +1409,7 @@ test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamen
   await page.fill("#tabela-colada", tabela);
   await expect(page.locator(".previa-briefing")).toContainText("8 serviço(s) em 3 categoria(s), com preços para Cidade A e Cidade B");
   // Os serviços padrão (sem preço) podem sair junto
-  await expect(page.locator("label", { has: page.locator("#tirar-fora-da-tabela") })).toContainText("Tirar os 6 serviço(s) que não estão nesta tabela");
+  await expect(page.locator("label", { has: page.locator("#tirar-fora-da-tabela") })).toContainText("Inativar os 6 serviço(s) que não estão nesta tabela");
   await page.check("#tirar-fora-da-tabela");
   await page.getByRole("button", { name: "Aplicar e salvar" }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial?.tabelas)).toEqual(["Cidade A", "Cidade B"]);
@@ -1420,9 +1420,11 @@ test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamen
   expect(s("Aplicativo").sobConsulta).toBe(true);
   expect(s("Gestão Meta + Google · contrato anual")).toMatchObject({ categoria: "Planos", tipo: "mensal", trafego: true, precos: { "Cidade A": 800, "Cidade B": 800 } });
   expect(servicos.some((x) => /avulso/i.test(x.nome))).toBe(false);
-  expect(servicos).toHaveLength(8); // os 6 padrão saíram
+  expect(servicos).toHaveLength(14); // os 6 padrão ficam, mas inativos (não são apagados)
+  expect(servicos.filter((x) => x.status === "inativo")).toHaveLength(6);
   // Lista agrupada por categoria e com busca
   await expect(page.locator(".grupo-config h3", { hasText: "Criação (4)" })).toHaveCount(1);
+  await expect(page.locator(".grupo-config h3", { hasText: "Inativos (6)" })).toHaveCount(1);
   await page.getByPlaceholder("Buscar serviço…").fill("consultoria");
   await expect(page.locator(".grupo-config .item-config")).toHaveCount(1);
 
@@ -1434,4 +1436,72 @@ test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamen
   await expect(page.getByLabel("Serviço").first().locator("optgroup[label='Criação'] option", { hasText: "Identidade completa · R$ 1.000,00 / projeto" })).toHaveCount(1);
   await page.getByLabel("Tabela de preço").selectOption("Cidade B");
   await expect(page.getByLabel("Preço (R$)").first()).toHaveValue("1200");
+});
+
+test("catálogo: markdown, variações, a partir de, sob orçamento e terceiro; orçamento em duas linhas com acréscimo e margem", async ({ page }) => {
+  await abrir(page);
+  await page.goto("/#/financeiro");
+  await page.getByRole("tab", { name: "⚙ Configurar" }).click();
+  await page.fill("#hora-referencia", "100");
+  await page.getByRole("button", { name: "Colar tabela de preços" }).click();
+  await page.fill("#tabela-colada", [
+    "### CATEGORIA 01 — Produção",
+    "| Serviço | Unidade | Região X | Região Y |",
+    "|---|---|---:|---:|",
+    "| Texto curto | Conteúdo | 20,00 | 20,00 |",
+    "| Captação | Hora | 100,00 | 150,00 |",
+    "| ↳ 1 hora | Hora | 100,00 | 150,00 |",
+    "| ↳ Até 4 horas | Período | 300,00 | 450,00 |",
+    "| Gestão mensal | Mês | 500,00 | 700,00 |",
+    "| ↳ Mensal | Mês | 500,00 | 700,00 |",
+    "| ↳ Anual | Mês | 400,00 | 600,00 |",
+    "| Material especial | Projeto | A partir de 80,00 | A partir de 90,00 |",
+    "| Vídeo completo | Projeto | Sob orçamento | Sob orçamento |",
+    "| Cachê de parceiro (custo de terceiro) | Vídeo | 200,00 | 200,00 |"
+  ].join("\n"));
+  await expect(page.locator(".previa-briefing")).toContainText("6 serviço(s) em 1 categoria(s), com preços para Região X e Região Y");
+  await page.getByRole("button", { name: "Aplicar e salvar" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial?.tabelas)).toEqual(["Região X", "Região Y"]);
+  const cat = await page.evaluate(() => window.__store["espacos/hyper/config"].comercial.servicos);
+  const S = (n) => cat.find((x) => x.nome === n);
+  expect(S("Captação")).toMatchObject({ categoria: "Produção", variacaoPadrao: "1 hora", variacoes: [{ nome: "Até 4 horas", precos: { "Região X": 300, "Região Y": 450 } }] });
+  expect(S("Gestão mensal")).toMatchObject({ tipo: "mensal", variacaoPadrao: "Mensal" });
+  expect(S("Material especial")).toMatchObject({ tipoPreco: "a_partir", precos: { "Região X": 80, "Região Y": 90 } });
+  expect(S("Vídeo completo").tipoPreco).toBe("sob_orcamento");
+  expect(S("Cachê de parceiro (custo de terceiro)").terceiro).toBe(true);
+  expect(cat.filter((x) => (x.status || "ativo") === "ativo").length).toBeGreaterThanOrEqual(6);
+
+  // Orçamento: proposta mensal, região Y, variação anual, item em duas linhas, Obs: vira observação, terceiro e acréscimo
+  await page.getByRole("tab", { name: "Orçamentos" }).click();
+  await page.getByRole("button", { name: "+ Orçamento" }).click();
+  await page.fill(".modal input[placeholder='Nome da empresa ou pessoa']", "Cliente fictício");
+  await page.getByLabel("Tipo de proposta").selectOption("mensal");
+  await page.getByLabel("Tabela de preço").selectOption("Região Y");
+  const item = page.locator(".item-orcamento").first();
+  await item.getByLabel("Serviço").selectOption("Gestão mensal");
+  await expect(item.locator(".item-linha").getByLabel("Preço (R$)")).toHaveValue("700"); // preço na mesma linha do serviço
+  await item.getByLabel("Variação").selectOption("Anual");
+  await expect(item.getByLabel("Preço (R$)")).toHaveValue("600");
+  await item.getByLabel("Entregas e observações").fill("Estratégia de campanhas\nRelatório mensal\nObs: Verba de anúncios não inclusa.");
+  await expect(item.locator("textarea")).toHaveCount(1); // um campo só para entregas e observação
+  await page.getByRole("button", { name: "+ Item" }).click();
+  const texto = page.locator(".item-orcamento").nth(1);
+  await texto.getByLabel("Serviço").selectOption("Texto curto");
+  await texto.getByLabel("Quantidade").fill("4");
+  await expect(texto.getByLabel("Cobrança")).toHaveValue("mensal"); // proposta mensal: item novo vem por mês
+  await page.getByRole("button", { name: "+ Item" }).click();
+  const cache = page.locator(".item-orcamento").nth(2);
+  await cache.getByLabel("Serviço").selectOption("Cachê de parceiro (custo de terceiro)");
+  await expect(cache.getByLabel("Cobrança")).toHaveValue("terceiro");
+  await cache.getByLabel("Cobrança").selectOption("direto"); // pago direto pelo cliente: fora do total
+  await page.getByLabel("Acréscimo (%)").fill("10");
+  // 600 + 4×20 = 680, com 10% = 748/mês; o cachê fica fora
+  await expect(page.locator(".totais-orcamento")).toContainText("R$ 748,00/mês");
+  await expect(page.locator(".totais-orcamento")).toContainText("R$ 200,00 pagos direto pelo cliente");
+  await expect(page.locator(".totais-orcamento .resumo-interno")).toContainText("Margem não calculada");
+  await page.locator(".modal").getByRole("button", { name: "Salvar", exact: true }).click();
+  const o = await page.evaluate(() => Object.values(window.__store["espacos/hyper/orcamentos"]).find((x) => x.para === "Cliente fictício"));
+  expect(o).toMatchObject({ valorMensal: 748, acrescimo: 10, recorrente: true, tabela: "Região Y" });
+  expect(o.itens[0]).toMatchObject({ variacao: "Anual", preco: 600, detalhes: ["Estratégia de campanhas", "Relatório mensal"], nota: "Verba de anúncios não inclusa." });
+  expect(o.itens[2].terceiro).toBe("cliente");
 });

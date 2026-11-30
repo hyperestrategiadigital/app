@@ -16,6 +16,12 @@ O repositório é público: nada de nomes de clientes, valores ou dados internos
 
 - **Portal do cliente (logado) igual ao link:** no link de aprovação a pessoa já edita a legenda na revisão (26/11/2026). No portal ("Início para aprovar") ainda é só "Pedir ajuste" com comentário. Para editar ali, a regra de `tarefas` do cliente precisa aceitar `copy` (com cuidado: só em post "Em aprovação") ou a resposta passar por um campo próprio, como no link.
 
+## Catálogo 2027 (o que ficou para depois)
+
+- **Produtos comerciais (pacotes):** Projeto Escalada Digital, Estruturação Digital para Negócios Locais, Campanhas, Marca Pessoal, Produções Audiovisuais, Guia Hyper. Ideia: "modelos de orçamento" (um orçamento salvo como modelo, com os serviços e quantidades, para começar um novo a partir dele), sem preço fixo.
+- **Tempo real gasto por serviço:** o catálogo já guarda o tempo estimado (`tempoMin`); falta registrar o tempo efetivo nas tarefas para comparar.
+- **Rentabilidade por cliente/contrato:** o orçamento já mostra custos e margem quando os custos estão cadastrados; levar isso para os contratos e o Financeiro.
+
 ## Tráfego pago (em Beta)
 
 Feito em 26/11/2026: números dos anúncios da Meta (investido, leads, custo por lead, conversas, alcance, cliques) no cartão do cliente e nos Relatórios.

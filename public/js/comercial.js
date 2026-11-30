@@ -46,11 +46,26 @@ export const servicosCatalogo = () => configComercial().servicos?.length ? confi
 // `preco` continua sendo o da 1ª tabela (contratos e telas antigas usam ele). Serviço "sob consulta" não tem preço.
 // Também: `categoria` (agrupa no orçamento) e `unidade` (Conteúdo, Hora, Peça, Projeto, Mensal…).
 export const tabelasPreco = () => configComercial().tabelas || [];
-export const precoNa = (s, tabela) => (tabela && s?.precos && s.precos[tabela] != null ? Number(s.precos[tabela]) || 0 : Number(s?.preco) || 0);
+export const precoNa = (s, tabela, variacao = "") => {
+  const v = variacao && (s?.variacoes || []).find((x) => x.nome === variacao);
+  const fonte = v || s;
+  return tabela && fonte?.precos && fonte.precos[tabela] != null ? Number(fonte.precos[tabela]) || 0 : Number(fonte?.preco ?? s?.preco) || 0;
+};
+/** Tipo de preço: "fixo", "a_partir" (valor inicial) ou "sob_orcamento" (sem preço; antigo `sobConsulta`). */
+export const tipoPreco = (s) => s?.tipoPreco || (s?.sobConsulta ? "sob_orcamento" : "fixo");
+export const ativo = (s) => (s?.status || "ativo") !== "inativo";
+export const pedidoMinimo = () => Number(configComercial().pedidoMinimo) || 0;
+/** Hora de referência (Financeiro → Configurar): para ver quanto tempo um preço "paga". */
+export const horaReferencia = () => Number(configComercial().horaReferencia) || 0;
+export const tempoEquivalente = (preco) => {
+  const h = horaReferencia(); if (!h || !preco) return "";
+  const min = Math.round((preco / h) * 60);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, "0") : ""}`;
+};
 const chaveNome = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 const numeroBR = (t) => {
   const s = String(t || "").trim();
-  if (/consulta/i.test(s)) return null;
+  if (/consulta|or[cç]amento/i.test(s)) return null;
   if (!/\d/.test(s)) return undefined;
   const n = Number(s.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
   return Number.isFinite(n) ? n : undefined;
@@ -67,10 +82,15 @@ export function lerTabelaColada(texto) {
   const linhas = String(texto || "").split(/\r?\n/);
   const servicos = [], tabelas = [];
   let categoria = "", modo = null, colunas = [], ultimaFrase = "";
+  let anterior = null; // último serviço lido (as linhas "↳" são variações dele)
   for (const bruta of linhas) {
-    const cols = bruta.split("\t").map((c) => c.trim());
+    // Tabela em markdown ("| a | b |") também vale; a linha "|---|---|" é ignorada
+    const md = /^\s*\|/.test(bruta);
+    const cols = md ? bruta.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim()) : bruta.split("\t").map((c) => c.trim());
+    if (md && cols.every((c) => /^:?-+:?$/.test(c))) continue;
+    const titulo = bruta.replace(/^#+\s*/, "").replace(/^categoria\s*\d+\s*[—–-]\s*/i, "").replace(/\*\*/g, "").trim();
     if (cols.length < 3 || !cols[0]) {
-      const t = bruta.trim();
+      const t = titulo;
       // Título = linha curta que não termina em ponto (um parágrafo explicativo depois do título não o substitui).
       // Texto colado às vezes junta o fim de um parágrafo com o título seguinte ("…ao público.Estratégia e planejamento").
       const ultimoTrecho = t.split(/(?<=[.:!?])\s*(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/).pop().trim();
@@ -85,12 +105,26 @@ export function lerTabelaColada(texto) {
     }
     if (/^contrato$/i.test(cols[0])) { modo = "planos"; colunas = cols.slice(1); categoria = ultimaFrase || "Planos recorrentes"; continue; }
     if (modo === "servicos") {
-      const precos = {}; let sobConsulta = false;
-      colunas.forEach((tab, i) => { const n = numeroBR(cols[2 + i]); if (n === null) sobConsulta = true; else if (n !== undefined) precos[tab] = n; });
+      const precos = {}; let semPreco = 0, aPartir = false;
+      colunas.forEach((tab, i) => {
+        const bruto = cols[2 + i] || "";
+        if (/a partir/i.test(bruto)) aPartir = true;
+        const n = numeroBR(bruto); if (n === null) semPreco++; else if (n !== undefined) precos[tab] = n;
+      });
       const unidade = cols[1] || "";
       const nome = cols[0].replace(/\*+$/, "").trim();
-      servicos.push({ nome, categoria, unidade, tipo: /mensal/i.test(unidade) ? "mensal" : "unico", precos, sobConsulta,
-        trafego: /tr[aá]fego|ads/i.test(categoria + " " + nome) && /mensal/i.test(unidade) });
+      // "↳ Trimestral": variação do serviço anterior (a 1ª variação é a padrão e dá o preço base)
+      if (/^↳/.test(nome) && anterior) {
+        const v = { nome: nome.replace(/^↳\s*/, ""), precos };
+        if (!anterior.variacaoPadrao) { anterior.variacaoPadrao = v.nome; anterior.precos = { ...precos }; }
+        else anterior.variacoes.push(v);
+        continue;
+      }
+      const tipoPreco = semPreco && semPreco === colunas.length ? "sob_orcamento" : aPartir ? "a_partir" : "fixo";
+      anterior = { nome, categoria, unidade, tipo: /m[eê]s|mensal/i.test(unidade) ? "mensal" : "unico", precos, tipoPreco, sobConsulta: tipoPreco === "sob_orcamento", variacoes: [], variacaoPadrao: "",
+        terceiro: /terceiro/i.test(nome), // ex.: "Cachê de influenciador (custo de terceiro)": entra no orçamento como repasse
+        trafego: /tr[aá]fego|ads/i.test(categoria + " " + nome) && /m[eê]s|mensal/i.test(unidade) };
+      servicos.push(anterior);
     } else if (modo === "planos") {
       if (/avulso/i.test(cols[0])) continue;
       colunas.forEach((opcao, i) => {
@@ -112,7 +146,8 @@ export function juntarTabela(atual, lida) {
   for (const n of lida.servicos) {
     const preco = precoNa(n, lida.tabelas[0]);
     const existente = lista.find((s) => chaveNome(s.nome) === chaveNome(n.nome));
-    const valores = { categoria: n.categoria, unidade: n.unidade, tipo: n.tipo, precos: n.precos, preco, sobConsulta: n.sobConsulta, ...(n.trafego ? { trafego: true } : {}) };
+    const valores = { categoria: n.categoria, unidade: n.unidade, tipo: n.tipo, precos: n.precos, preco, sobConsulta: n.sobConsulta, tipoPreco: n.tipoPreco || (n.sobConsulta ? "sob_orcamento" : "fixo"),
+      variacoes: n.variacoes || [], variacaoPadrao: n.variacaoPadrao || "", status: "ativo", ...(n.trafego ? { trafego: true } : {}), ...(n.terceiro ? { terceiro: true } : {}) };
     if (existente) { Object.assign(existente, valores); atualizados++; }
     else { lista.push({ id: `s-${chaveNome(n.nome).slice(0, 40)}`, nome: n.nome, descricao: "", itens: [], ...valores }); novos++; }
   }
@@ -375,11 +410,26 @@ export function baixarWord(html, nome) {
 /* ---------------- Orçamento (proposta) ---------------- */
 
 /** Totais do orçamento: itens [{ nome, tipo, preco, qtd }], desconto em %. */
+/**
+ * Totais do orçamento. Desconto e acréscimo (ex.: urgência) valem sobre os serviços da Hyper; repasse de terceiro
+ * (terceiro: "hyper") entra no total sem desconto; custo pago direto pelo cliente (terceiro: "cliente") fica fora.
+ * Custos: repasses + custo estimado dos serviços (quando cadastrado). Sem custo cadastrado, a margem fica "não calculada".
+ */
 export function totaisOrcamento(o) {
-  const soma = (tipo) => (o.itens || []).filter((i) => (i.tipo === "unico") === (tipo === "unico")).reduce((s, i) => s + (Number(i.preco) || 0) * (Number(i.qtd) || 1), 0);
-  const fator = 1 - (Number(o.desconto) || 0) / 100;
-  const mensalBruto = soma("mensal"), unicoBruto = soma("unico");
-  return { mensalBruto, unicoBruto, mensal: Math.round(mensalBruto * fator * 100) / 100, unico: Math.round(unicoBruto * fator * 100) / 100 };
+  const itens = (o.itens || []).filter((i) => i.terceiro !== "cliente");
+  const valor = (i) => (Number(i.preco) || 0) * (Number(i.qtd) || 1);
+  const soma = (tipo, terceiro) => itens.filter((i) => (i.tipo === "unico") === (tipo === "unico") && !!i.terceiro === terceiro).reduce((s, i) => s + valor(i), 0);
+  const fator = (1 - (Number(o.desconto) || 0) / 100) * (1 + (Number(o.acrescimo) || 0) / 100);
+  const r = (n) => Math.round(n * 100) / 100;
+  const mensalBruto = soma("mensal", false) + soma("mensal", true), unicoBruto = soma("unico", false) + soma("unico", true);
+  const mensal = r(soma("mensal", false) * fator + soma("mensal", true)), unico = r(soma("unico", false) * fator + soma("unico", true));
+  const terceiros = itens.filter((i) => i.terceiro === "hyper").reduce((s, i) => s + (Number(i.custo) || valor(i)), 0);
+  const proprios = itens.filter((i) => !i.terceiro);
+  const comCusto = proprios.filter((i) => Number(i.custo) > 0);
+  const custo = terceiros + comCusto.reduce((s, i) => s + Number(i.custo) * (Number(i.qtd) || 1), 0);
+  const custoCompleto = proprios.length === comCusto.length;
+  const diretoCliente = (o.itens || []).filter((i) => i.terceiro === "cliente").reduce((s, i) => s + valor(i), 0);
+  return { mensalBruto, unicoBruto, mensal, unico, custo: r(custo), custoCompleto, margem: custoCompleto && (mensal + unico) ? r(mensal + unico - custo) : null, diretoCliente };
 }
 
 /** Condições de pagamento sugeridas: "Pagamento em 2x de R$ 625,00 ou desconto de 5% para pagamento à vista (R$ 1.187,50)". */
@@ -407,11 +457,13 @@ export async function documentoOrcamento(o) {
   const t = totaisOrcamento(o);
   const cfg = configComercial();
   const hyper = cfg.contratada || {};
-  const itens = (o.itens || []).filter((i) => i.nome);
-  const escopo = itens.map((i, n) => `<section class="bloco-escopo"><h3>${n + 1}. ${esc(i.nome.toUpperCase())}</h3>
+  const itens = (o.itens || []).filter((i) => i.nome && i.terceiro !== "cliente");
+  const diretos = (o.itens || []).filter((i) => i.nome && i.terceiro === "cliente");
+  const escopo = itens.map((i, n) => `<section class="bloco-escopo"><h3>${n + 1}. ${esc((i.variacao ? `${i.nome} · ${i.variacao}` : i.nome).toUpperCase())}</h3>
     ${(i.detalhes || []).length ? `<ul>${i.detalhes.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
     ${i.nota ? `<p class="nota">${esc(i.nota)}</p>` : ""}</section>`).join("");
-  const investimento = itens.map((i) => `<li><span>${esc(i.nome)}${Number(i.qtd) > 1 ? ` (${i.qtd}x)` : ""}</span><strong>${fmtMoeda((Number(i.preco) || 0) * (Number(i.qtd) || 1))}${i.tipo === "unico" ? "" : "/mês"}</strong></li>`).join("");
+  const investimento = itens.map((i) => `<li><span>${esc(i.variacao ? `${i.nome} (${i.variacao})` : i.nome)}${Number(i.qtd) > 1 ? ` (${i.qtd}x)` : ""}</span><strong>${i.aPartir ? "a partir de " : ""}${fmtMoeda((Number(i.preco) || 0) * (Number(i.qtd) || 1))}${i.tipo === "unico" ? "" : "/mês"}</strong></li>`).join("")
+    + diretos.map((i) => `<li class="direto"><span>${esc(i.nome)} · pago diretamente pelo cliente</span><strong>${fmtMoeda((Number(i.preco) || 0) * (Number(i.qtd) || 1))}</strong></li>`).join("");
   const totais = [t.unico ? `Valor total do projeto: ${fmtMoeda(t.unico)}` : "", t.mensal ? `Mensalidade: ${fmtMoeda(t.mensal)}` : ""].filter(Boolean);
   const pagamento = o.condicoes || textoPagamento(o);
   const validade = o.validade ? dataCurta(addDias(o.data || hojeISO(), Number(o.validade))) : "";
@@ -440,9 +492,11 @@ ${o.organizacao ? `<h2>Organização do projeto</h2>${paragrafos(o.organizacao)}
 <h2>Investimento</h2>
 <ul class="investimento">${investimento}</ul>
 ${totais.map((x) => `<p class="total">${x}</p>`).join("")}
+${Number(o.acrescimo) ? `<p class="desconto">Inclui ${String(o.acrescimo).replace(".", ",")}% de acréscimo${o.motivoAcrescimo ? ` (${esc(o.motivoAcrescimo)})` : ""}.</p>` : ""}
 ${Number(o.desconto) ? `<p class="desconto">Já com ${String(o.desconto).replace(".", ",")}% de desconto sobre a tabela (de ${[t.unicoBruto && fmtMoeda(t.unicoBruto), t.mensalBruto && fmtMoeda(t.mensalBruto) + "/mês"].filter(Boolean).join(" e ")}).</p>` : ""}
 ${pagamento ? `<p class="pagamento">${esc(pagamento)}</p>` : ""}
 ${t.mensal && itens.some((i) => /tráfego/i.test(i.nome)) ? `<p class="desconto">A verba de anúncios (mídia) não está incluída e é paga pelo cliente.</p>` : ""}
+${(cfg.condicoesGerais || "").trim() ? `<h2>Condições gerais</h2><ul class="condicoes-gerais">${cfg.condicoesGerais.split("\n").map((l) => l.trim().replace(/^[-•]\s*/, "")).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
 <footer><strong>Hyper - Estratégia Digital</strong><br><em>${esc(hyper.slogan || "Conteúdo e estratégia digital para pequenos e grandes negócios!")}</em>${contato ? `<br>${contato}` : ""}</footer>
 </body></html>`;
 }
