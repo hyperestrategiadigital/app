@@ -493,6 +493,7 @@ export async function salvarTarefa(original, v) {
     v.status = statusDaEtapa(v.statusConteudo);
     // Desde quando está esperando o cliente (lembrete automático por e-mail)
     if (v.statusConteudo === "aprovacao" && original.statusConteudo !== "aprovacao") v.aprovacaoDesde = Date.now();
+    if (ETAPAS_DEPOIS_DO_AJUSTE.includes(v.statusConteudo) && v.statusConteudo !== original.statusConteudo) v.ajusteCliente = "";
   }
   if (v.status === "concluido" && original.status !== "concluido") v.concluidoEm = hojeISO();
   if (v.status !== "concluido") v.concluidoEm = null;
@@ -502,13 +503,16 @@ export async function salvarTarefa(original, v) {
   avisar(original.id ? "Salvo." : v.tipo === TIPO_CONTEUDO ? "Post criado e adicionado ao calendário." : "Tarefa criada.");
 }
 
+// Pedido de ajuste do cliente: some do post quando ele volta para aprovação ou anda para frente (o ajuste foi feito)
+const ETAPAS_DEPOIS_DO_AJUSTE = ["aprovacao", "aprovado", "agendado", "publicado"];
+
 /** Muda só a etapa de um post (e o status de tarefa que sai dela), com desfazer. */
 export async function mudarEtapa(t, etapa) {
   if (!etapa || etapa === (t.statusConteudo || "ideia")) return;
   const antes = { statusConteudo: t.statusConteudo || "ideia", status: t.status || "a_fazer", concluidoEm: t.concluidoEm || null };
   const status = statusDaEtapa(etapa);
   await atualizar("tarefas", t.id, { statusConteudo: etapa, status, concluidoEm: status === "concluido" ? (t.concluidoEm || hojeISO()) : null,
-    ...(etapa === "aprovacao" ? { aprovacaoDesde: Date.now() } : {}) });
+    ...(etapa === "aprovacao" ? { aprovacaoDesde: Date.now() } : {}), ...(ETAPAS_DEPOIS_DO_AJUSTE.includes(etapa) ? { ajusteCliente: "" } : {}) });
   registrarAtividade(t.id, { texto: `mudou a etapa para ${rotuloStatusConteudo(etapa)}` });
   avisar(`Etapa: ${rotuloStatusConteudo(etapa)}.`, "ok", { desfazer: () => atualizar("tarefas", t.id, antes) });
 }

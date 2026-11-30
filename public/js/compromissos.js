@@ -1,7 +1,7 @@
 // Compromissos: reuniões, gravações externas, visitas — o que mexe na sua rotina.
 // Aparecem no calendário separados dos posts e podem ir para a sua Google Agenda pessoal.
 import { el, formulario, confirmar, avisar, hojeISO, fecharModais } from "./ui.js";
-import { ehAdmin } from "./permissoes.js";
+import { ehAdmin, eu } from "./permissoes.js";
 import { dados, criar, atualizar, excluir, porId, opcoesClientes, desfazerExclusao } from "./db.js";
 import { sincronizar, linkGoogleAgenda, agendaConectada, configEquipe, emailsParticipantes } from "./agenda.js";
 
@@ -12,7 +12,8 @@ export function abrirCompromisso(comp = {}) {
   const equipe = configEquipe();
   const valores = {
     tipo: "Reunião", data: hojeISO(), duracao: 60, repetir: "",
-    participantes: equipe.length ? [equipe[0].nome] : [], ...comp,
+    // Quem cria já vem como participante (antes vinha a 1ª pessoa da equipe, e o compromisso sumia do "Minhas" de quem criou)
+    participantes: equipe.some((p) => p.nome === eu.nome) ? [eu.nome] : equipe.length ? [equipe[0].nome] : [], ...comp,
     sincronizar: comp.naoSincronizar ? false : comp.sincronizar !== false || !editando
   };
   const campos = [
@@ -64,7 +65,7 @@ export function abrirCompromisso(comp = {}) {
       if (v.diaInteiro) v.hora = "";
       let salvo;
       if (editando) { await atualizar("compromissos", comp.id, v); salvo = { ...comp, ...v }; }
-      else { const ref = await criar("compromissos", v); salvo = { id: ref.id, ...v }; }
+      else { const ref = await criar("compromissos", { ...v, criadoPor: eu.nome }); salvo = { id: ref.id, ...v }; }
       // A agenda é atualizada sozinha pelo script da Hyper: cria, muda o mesmo evento ou tira, e avisa os convidados
       if (v.sincronizar || salvo.googleEventId) sincronizar();
       const convidados = emailsParticipantes(salvo).length;
@@ -101,3 +102,6 @@ export function avisoPendentes() {
       avisar((await sincronizar()) ? "Sincronização pedida. Os convites saem em instantes." : "O script vai sincronizar nos próximos minutos.");
     } }, "Sincronizar agora"));
 }
+
+/** "Minhas" (Hoje e Tarefas): os compromissos em que a pessoa participa, os que ela criou e os sem participantes. */
+export const meuCompromisso = (c) => !(c.participantes || []).length || c.participantes.includes(eu.nome) || c.criadoPor === eu.nome;

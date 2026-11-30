@@ -7,7 +7,6 @@ import { dados, atualizar, criar, excluir, porId, marcasDo, salvarComId, gravarE
 import { ehAdmin, pode } from "../permissoes.js";
 import { caminhoArtes, comprimirImagem } from "../arquivos.js";
 import { CAMPOS_REDES } from "../constantes.js";
-import { ajustesPedidos } from "../ia.js";
 import { quandoDoTexto, quandoParaTela } from "../datas.js";
 import { abrirImportarBriefing } from "./importarBriefing.js";
 import { medidorMarca } from "./assistenteIA.js";
@@ -298,28 +297,6 @@ export function marcaEscolhida(c, estado = {}) {
   return { marca, grupo };
 }
 
-/**
- * Ajustes pedidos pelos clientes (link de aprovação ou portal) viram aprendizado, com o destino escolhido:
- * regra permanente ("O que evitar"), regra de um formato (diretrizes com [Formato]) ou só a campanha do post.
- */
-function blocoAprendizados(c, marca, alvo) {
-  const ajustes = ajustesPedidos(c.id, marca?.id || "").slice(0, 6);
-  if (!ajustes.length) return null;
-  const feito = (botao, texto) => { botao.closest(".destinos-ajuste").replaceChildren(el("span", { class: "subtitulo" }, texto)); avisar(texto); };
-  const juntar = (atual, linha) => ((atual || "").trim() ? `${atual.trim()}\n${linha}` : linha);
-  return el("details", { class: "aprendizados" },
-    el("summary", {}, `O que os clientes pediram para ajustar (${ajustes.length})`),
-    el("p", { class: "subtitulo" }, "Se for um padrão, escolha para onde vai: a regra passa a entrar no pedido de copy. Ajuste pontual não precisa virar regra."),
-    el("ul", {}, ajustes.map((a) => {
-      const campanha = a.post.campanhaId ? porId("campanhas", a.post.campanhaId) : null;
-      return el("li", {},
-        el("span", {}, el("strong", {}, a.post.titulo), `: "${a.texto}"`),
-        el("span", { class: "destinos-ajuste" },
-          el("button", { class: "link", onClick: async (e) => { const b = e.currentTarget; await gravar(alvo, { evitar: juntar(alvo.obj.evitar, `- ${a.texto}`) }); feito(b, "Foi para \"O que evitar\"."); } }, "Sempre"),
-          a.post.formato ? el("button", { class: "link", onClick: async (e) => { const b = e.currentTarget; await gravar(alvo, { diretrizes: juntar(alvo.obj.diretrizes, `- [${a.post.formato}] ${a.texto}`) }); feito(b, `Foi para as diretrizes, só para ${a.post.formato}.`); } }, `Só em ${a.post.formato}`) : null,
-          campanha ? el("button", { class: "link", onClick: async (e) => { const b = e.currentTarget; await atualizar("campanhas", campanha.id, { briefing: juntar(campanha.briefing, `- ${a.texto}`) }); feito(b, `Foi para a campanha ${campanha.nome}.`); } }, "Só nesta campanha") : null));
-    })));
-}
 
 /**
  * Cadastro e contato do cliente (antes no "Editar" da ficha): no cliente comum e no geral do grupo.
@@ -408,8 +385,7 @@ export function abaMarca(c, estado = {}, renderizar = () => {}) {
     // Para a copy: quanto a ficha está completa e o que os clientes já pediram para ajustar
     el("div", { class: "bloco-ia-marca" },
       medidorMarca(c.id, marca?.id || ""),
-      podeGerir ? el("div", { class: "acoes" }, el("button", { class: "secundario mini", onClick: () => abrirImportarBriefing(alvo, c) }, "Importar briefing (JSON)")) : null,
-      blocoAprendizados(c, marca, alvo)),
+      podeGerir ? el("div", { class: "acoes" }, el("button", { class: "secundario mini", onClick: () => abrirImportarBriefing(alvo, c) }, "Importar briefing (JSON)")) : null),
     !marca ? blocoCadastro(c, podeEditar) : el("p", { class: "nota" }, `Cadastro, contato e contrato ficam no geral do grupo ${c.nome}.`),
     quadro("visual", "Visual", preenchidos(alvo.obj, ["logo", "linkDrive", "linkCanva", "paleta", "fontes"]),
       campoLogo(alvo),
