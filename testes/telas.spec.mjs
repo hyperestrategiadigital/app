@@ -483,14 +483,77 @@ test("contrato: o administrador gera o contrato do cliente e os dados ficam guar
   await page.locator(".chip-check", { hasText: "Gestão de tráfego pago" }).locator("input").check();
   await page.getByRole("button", { name: "Ver contrato" }).click();
   const texto = (await page.locator(".previa-contrato").inputValue()).replace(/\u00a0/g, " ");
-  expect(texto).toContain("CONTRATANTE EMPRESA EXEMPLO LTDA, registrada sob o CNPJ 11.111.111/0001-11");
-  expect(texto).toContain("CONTRATADA FULANO DE TAL");
+  expect(texto).toContain("CONTRATANTE, EMPRESA EXEMPLO LTDA, registrada sob o CNPJ 11.111.111/0001-11, e, de outro lado");
+  expect(texto).toContain("CONTRATADA, FULANO DE TAL, registrada sob o CNPJ 00.000.000/0001-00, resolvem");
   expect(texto).toContain("R$ 2.000,00 (dois mil reais)");
   expect(texto).toContain("(a) Manutenção e organização");
-  expect(texto).toContain("5º - O valor destinado aos anúncios");
-  expect(texto).toContain("foro da cidade de Cidade/SP");
+  expect(texto).toContain("6.11. O investimento em mídia");
+  expect(texto).toMatch(/Item [IV]+ — TRÁFEGO PAGO/);
+  expect(texto).toContain("ANEXO I — CONDIÇÕES ESPECÍFICAS");
+  expect(texto).toContain("foro da comarca de Cidade/SP");
   const k = await page.evaluate(() => window.__store["espacos/hyper/contratos"].grupo);
   expect(k.dadosContrato).toMatchObject({ contratante: "Empresa Exemplo LTDA" });
+  expect(k.status).toBe("gerado");
+  expect(k.rascunho.texto).toContain("ANEXO I");
+  expect(erros).toEqual([]);
+});
+
+test("contrato do orçamento: escopo detalhado, anexo só com os serviços contratados, portfólio e cópia assinada", async ({ page }) => {
+  const erros = await abrir(page);
+  await page.evaluate(async () => {
+    const db = await import("/js/db.js");
+    await db.salvarComId("config", "comercial", { contratada: { nome: "Fulano de Tal", cidade: "Cidade/SP", foro: "Cidade/SP" } });
+    const o = { para: "Loja Exemplo", clienteId: "loja", data: "2027-01-05", autorizaPortfolio: true, status: "aprovado", itens: [
+      { nome: "Conteúdos estáticos completos", qtd: 4, preco: 50, tipo: "mensal", detalhes: ["Arte e legenda"], nota: "Até 2 rodadas de alteração." },
+      { nome: "Captação de vídeo", qtd: 1, preco: 300, tipo: "unico", detalhes: [] },
+      { nome: "Cachê de influenciador", qtd: 1, preco: 500, tipo: "unico", terceiro: "cliente", detalhes: [] }] };
+    await db.salvarComId("orcamentos", "o9", o);
+    (await import("/js/views/comercial.js")).abrirOrcamentoNovo({ ...o, id: "o9" });
+  });
+  await expect(page.locator(".modal label", { hasText: "autorização para divulgar" }).locator("input")).toBeChecked();
+  await page.getByRole("button", { name: "📄 Gerar contrato" }).click();
+  await page.fill("#f-contratante", "Loja Exemplo LTDA");
+  await page.fill("#f-representante", "Pessoa Fictícia");
+  await expect(page.locator("#f-autorizaPortfolio")).toBeChecked();
+  await page.fill("#f-condicoesEspeciais", "Primeiro mês com entrega reduzida.");
+  await page.getByRole("button", { name: "Ver contrato" }).click();
+  const texto = (await page.locator(".previa-contrato").inputValue()).replace(/\u00a0/g, " ");
+  expect(texto).toContain("neste ato representada por Pessoa Fictícia");
+  expect(texto).toContain("prestação de serviços de produção de conteúdo e gestão de redes sociais, produção audiovisual e marketing de influência");
+  expect(texto).toContain("(a) Conteúdos estáticos completos — 4x por mês: R$ 200,00 por mês.\n• Arte e legenda\nObservação: Até 2 rodadas de alteração.");
+  expect(texto).toContain("(c) Cachê de influenciador: R$ 500,00. Custo de terceiro pago diretamente pela CONTRATANTE");
+  expect(texto).toContain("Item I — PRODUÇÃO DE CONTEÚDO E REDES SOCIAIS");
+  expect(texto).toContain("Item II — PRODUÇÃO AUDIOVISUAL");
+  expect(texto).toContain("Item III — MARKETING DE INFLUÊNCIA E TERCEIROS");
+  expect(texto).toContain("A CONTRATANTE autoriza a CONTRATADA a divulgar");
+  expect(texto).toContain("Primeiro mês com entrega reduzida.");
+  expect(texto).toContain("Modelo de contrato 2027.1.");
+  expect(texto).not.toContain("TRÁFEGO PAGO");
+  expect(texto).not.toContain("6.11.");
+  expect(texto).not.toContain("{{");
+  // Ajuste feito na prévia fica no texto guardado
+  await page.locator(".previa-contrato").fill(texto + "\n\nAjuste combinado na prévia.");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/contratos"].loja.rascunho.texto)).toContain("Ajuste combinado na prévia.");
+  // Marcar como assinado guarda a cópia do texto, que não muda mais
+  await page.goto("/#/financeiro/contratos");
+  const linha = page.locator(".linha-tabela", { hasText: "Loja Exemplo" });
+  await expect(linha.locator("select.status-contrato")).toHaveValue("gerado");
+  await linha.locator("select.status-contrato").selectOption("assinado");
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/contratos"].loja.assinados || {}).length)).toBe(1);
+  const k = await page.evaluate(() => window.__store["espacos/hyper/contratos"].loja);
+  expect(k.status).toBe("assinado");
+  expect(k.assinados[k.assinadoAtual]).toMatchObject({ versao: "2027.1", orcamentoId: "o9" });
+  expect(k.assinados[k.assinadoAtual].texto).toContain("Ajuste combinado na prévia.");
+  // Gerar de novo pergunta: ver o assinado ou fazer um novo
+  await linha.getByRole("button", { name: "📄 Contrato" }).click();
+  await page.getByRole("button", { name: "Ver o assinado" }).click();
+  await expect(page.locator(".previa-contrato")).toHaveAttribute("readonly", "");
+  await expect(page.locator(".previa-contrato")).toHaveValue(/Ajuste combinado na prévia/);
+  // A proposta leva a autorização de portfólio
+  const doc = await page.evaluate(async () => (await import("/js/comercial.js")).documentoOrcamento({ para: "X", autorizaPortfolio: true, itens: [] }));
+  expect(doc).toContain("Autorização de divulgação");
   expect(erros).toEqual([]);
 });
 

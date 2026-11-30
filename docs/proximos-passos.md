@@ -20,6 +20,7 @@ O repositório é público: nada de nomes de clientes, valores ou dados internos
 
 - **Produtos comerciais (pacotes):** Projeto Escalada Digital, Estruturação Digital para Negócios Locais, Campanhas, Marca Pessoal, Produções Audiovisuais, Guia Hyper. Ideia: "modelos de orçamento" (um orçamento salvo como modelo, com os serviços e quantidades, para começar um novo a partir dele), sem preço fixo.
 - **Tempo real gasto por serviço:** o catálogo já guarda o tempo estimado (`tempoMin`); falta registrar o tempo efetivo nas tarefas para comparar.
+- **Contrato, próximos passos:** assinatura eletrônica integrada (hoje: baixar o PDF, assinar fora e marcar "Assinado" em Financeiro → Contratos); número do contrato e da proposta (`{{NUMERO_CONTRATO}}`, `{{NUMERO_PROPOSTA}}`); responsável pela aprovação e canais oficiais de comunicação; descrição contratual separada da comercial em cada serviço do catálogo (hoje o contrato usa as entregas da proposta); mais de um contrato por cliente ao mesmo tempo (hoje é um por cliente, com as cópias assinadas guardadas).
 - **Rentabilidade por cliente/contrato:** o orçamento já mostra custos e margem quando os custos estão cadastrados; levar isso para os contratos e o Financeiro.
 
 ## Tráfego pago (em Beta)
@@ -55,9 +56,12 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 - Dar à conta de serviço do GitHub os papéis "Administrador do Firebase Rules" e "Consumidor do Service Usage", para o deploy publicar as regras sozinho (hoje as regras são coladas no console).
 - Confirmar qual banco do Firestore está em uso (`(default)` aparece em Ajustes → Backup).
 - Atualizar o Apps Script com a versão de `docs/email/Codigo.gs` quando ele mudar (última mudança: 25/11/2026, backup com as campanhas).
+- Contrato 2027: validar a minuta com um advogado de contratos empresariais (rescisão flexível, renovação sem automático, portfólio por autorização, anexos por serviço). Se o modelo foi salvo antes em Financeiro → Configurar, clicar "Voltar ao padrão" para usar o novo. Colar as regras novas (cópias assinadas não mudam).
 - Meta: `ads_read` na configuração do Login para Empresas (feito pelo Matheus em 26/11/2026).
 
 ## Feito
+
+- 30/11/2026 (contrato 2027): minuta nova; escopo detalhado vindo do orçamento; Anexo I com blocos por serviço (tráfego, conteúdo, audiovisual, influência, sites, automação, consultoria), autorização de portfólio e condições da negociação; situação do contrato (gerado → assinado → ativo…) e cópia assinada que não muda.
 
 - 11/2026: IA só para copy; datas comemorativas por marca; campanhas; escopo; importação de briefing na marca.
 - 26/11/2026 (PR #45, revisão): criativos lidos por id do post (sem baixar as imagens do cliente inteiro); importação do planejamento sem duplicar; aba Marca em quadros; etiqueta com ✕ para cada filtro; aviso no portal no lugar da arte apagada; números de anúncios da Meta.

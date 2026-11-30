@@ -1096,3 +1096,6 @@ button.numero.numero-pendencias small { display: block; margin-top: 4px; font-si
 .ordem-criativo .icone { position: static; width: 24px; height: 24px; }
 .grupo-config { display: grid; gap: 8px; }
 .grupo-config > h3 { margin: 10px 0 2px; font-size: 14px; color: var(--hyper-roxo); }
+
+/* Situação do contrato (Financeiro → Contratos) */
+.linha-tabela select.status-contrato { width: auto; min-width: 0; padding: 4px 8px; font-size: 12px; }

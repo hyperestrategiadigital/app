@@ -1,7 +1,7 @@
 // Financeiro: receitas e despesas do mês, mensalidades automáticas e orçamentos.
 import { garantirMes } from "../recorrencias.js";
-import { abrirGeradorContrato, abrirOrcamentoNovo, abaConfigurar } from "./comercial.js";
-import { reserva, despesasFixas, textoVencimento, documentoOrcamento, abrirParaPDF } from "../comercial.js";
+import { abrirGeradorContrato, abrirOrcamentoNovo, abaConfigurar, mudarStatusContrato, verContratoAssinado } from "./comercial.js";
+import { reserva, despesasFixas, textoVencimento, documentoOrcamento, abrirParaPDF, STATUS_CONTRATO } from "../comercial.js";
 import { ehAdmin } from "../permissoes.js";
 import { el, formulario, confirmar, avisar, hojeISO, fmtData, fmtMoeda, vazio, fecharModais } from "../ui.js";
 import { dados, criar, atualizar, excluir, nomeCliente, opcoesClientes, clientesAtivos, contrato } from "../db.js";
@@ -83,13 +83,14 @@ function mensalidadesAutomaticas(mes) {
 function abaContratos(estado) {
   const hoje = hojeISO();
   const clientes = clientesAtivos().map((c) => ({ c, k: contrato(c.id) })).sort((a, b) => (Number(b.k.mensalidade) || 0) - (Number(a.k.mensalidade) || 0) || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
-  const com = clientes.filter(({ k }) => Number(k.mensalidade) > 0);
-  const sem = clientes.filter(({ k }) => !(Number(k.mensalidade) > 0));
-  const total = com.reduce((s, { k }) => s + Number(k.mensalidade), 0);
+  // Na lista: quem paga mensalidade e quem tem contrato gerado (projeto pontual também tem contrato)
+  const com = clientes.filter(({ k }) => Number(k.mensalidade) > 0 || k.status);
+  const sem = clientes.filter(({ k }) => !(Number(k.mensalidade) > 0) && !k.status);
+  const total = com.reduce((s, { k }) => s + (Number(k.mensalidade) || 0), 0);
   const custos = despesasFixas().reduce((s, f) => s + (Number(f.valor) || 0), 0);
   const r = reserva();
   const lanc = (c) => dados.financeiro.find((f) => f.id === `mens-${c.id}-${estado.mes}`);
-  const recebido = com.filter(({ c }) => lanc(c)?.status === "pago").reduce((s, { k }) => s + Number(k.mensalidade), 0);
+  const recebido = com.filter(({ c }) => lanc(c)?.status === "pago").reduce((s, { k }) => s + (Number(k.mensalidade) || 0), 0);
   const admin = ehAdmin();
   return [
     el("div", { class: "resumo" },
@@ -104,8 +105,12 @@ function abaContratos(estado) {
       return el("div", { class: "linha-tabela" },
         seloCliente(c.id), el("a", { href: `#/clientes/${c.id}` }, el("strong", {}, c.nome)),
         el("span", { class: "subtitulo" }, [textoVencimento(k).replace(" de cada mês", ""), k.pagamento === "pre" ? "pré" : k.pagamento === "pos" ? "pós" : "", k.verbaAnuncios ? `verba ${k.verbaAnuncios}` : ""].filter(Boolean).join(" · ")),
-        el("span", { class: "valor receita" }, fmtMoeda(Number(k.mensalidade)) + "/mês"),
-        el("span", { class: `etiqueta ${situacao[0]}` }, situacao[1]),
+        el("span", { class: "valor receita" }, Number(k.mensalidade) > 0 ? fmtMoeda(Number(k.mensalidade)) + "/mês" : "projeto"),
+        el("span", { class: `etiqueta ${situacao[0]}`, title: "Pagamento do mês" }, situacao[1]),
+        // Situação do contrato (gerado → aguardando assinatura → assinado → ativo…); assinado guarda a cópia do texto
+        admin ? el("select", { class: "mini status-contrato", "aria-label": `Situação do contrato de ${c.nome}`, onChange: async (e) => { if (!(await mudarStatusContrato(c.id, e.target.value))) e.target.value = k.status || ""; } },
+          [["", "Sem contrato gerado"], ...STATUS_CONTRATO].map(([v, r]) => el("option", { value: v, selected: v === (k.status || ""), disabled: v === "" }, r))) : null,
+        admin && k.assinadoAtual ? el("button", { class: "secundario mini", onClick: () => verContratoAssinado(c.id) }, "📜 Assinado") : null,
         admin ? el("button", { class: "secundario mini", onClick: () => abrirGeradorContrato(c.id) }, k.dadosContrato ? "📄 Contrato" : "📄 Gerar contrato") : null);
     })) : vazio("Nenhum cliente com mensalidade. Preencha na aba Marca de cada cliente (Contrato, status e excluir)."),
     sem.length ? el("p", { class: "subtitulo" }, `Sem valor de contrato (${sem.length}): `, ...sem.flatMap(({ c }, i) => [i ? ", " : "",

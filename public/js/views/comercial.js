@@ -4,6 +4,7 @@ import { el, avisar, formulario, abrirModal, confirmar, fecharModais, hojeISO, f
 import { dados, porId, contrato, salvarComId, criar, atualizar, opcoesClientes } from "../db.js";
 import { STATUS_ORCAMENTO, CATEGORIAS_FIN } from "../constantes.js";
 import { tabelasPreco, precoNa, lerTabelaColada, juntarTabela, tipoPreco, ativo, tempoEquivalente, horaReferencia, pedidoMinimo } from "../comercial.js";
+import { STATUS_CONTRATO, CONTRATO_ASSINADO, VERSAO_MODELO, areasDoContrato, textoPortfolio } from "../comercial.js";
 import { configComercial, servicosCatalogo, servicoPorNome, SERVICOS_PADRAO, MODELO_CONTRATO, textoContrato, documentoContrato, abrirParaPDF, baixarWord, totaisOrcamento, documentoOrcamento, despesasFixas, textoPagamento, entregasDe } from "../comercial.js";
 
 import { garantirMes } from "../recorrencias.js";
@@ -28,16 +29,27 @@ export async function abrirGeradorContrato(clienteId, base = {}) {
   const c = porId("clientes", clienteId);
   const k = contrato(clienteId);
   const salvo = k.dadosContrato || {};
+  // Contrato assinado fica guardado como está: gerar de novo é um contrato novo (renovação ou aditivo)
+  if (CONTRATO_ASSINADO.includes(k.status) && !base.novo) {
+    const escolha = await escolherContratoAssinado(clienteId);
+    if (escolha !== "novo") return;
+  }
   if (!configComercial().contratada?.nome) avisar("Dica: preencha os dados da Hyper em Financeiro → Configurar para sair no contrato.", "erro");
   const nomes = servicosCatalogo().map((s) => s.nome);
-  const temTrafego = (v) => (v.servicos || []).some((n) => servicoPorNome(n)?.trafego);
-  const temUnico = (v) => (v.servicos || []).some((n) => servicoPorNome(n)?.tipo === "unico");
+  // Escopo detalhado: os itens do orçamento (quantidade, entregas, observação) vão para o contrato
+  const itens = base.itens || salvo.itens || [];
+  const areas = (v) => areasDoContrato([...(v.servicos || []).map((nome) => ({ nome })), ...itens.filter((i) => !servicoPorNome(i.nome))]);
+  const temTrafego = (v) => areas(v).includes("trafego");
+  const temUnico = (v) => (v.servicos || []).some((n) => servicoPorNome(n)?.tipo === "unico") || itens.some((i) => i.tipo === "unico" && i.terceiro !== "cliente");
   const promessa = formulario(`Contrato · ${c?.nome || ""}`, [
     { tipo: "secao", rotulo: "Contratante" },
     { nome: "contratante", rotulo: "Nome ou razão social", obrigatorio: true, largura: "metade", dica: "Como está no CNPJ ou no documento" },
     { nome: "documento", rotulo: "CNPJ ou CPF", largura: "metade", dica: "CNPJ 00.000.000/0001-00" },
+    { nome: "endereco", rotulo: "Endereço (opcional)", largura: "metade", dica: "Rua, número, bairro, cidade/UF" },
+    { nome: "representante", rotulo: "Representante legal (opcional)", largura: "metade", dica: "Nome e CPF de quem assina pela empresa" },
     { tipo: "secao", rotulo: "Serviços" },
-    { nome: "servicos", rotulo: "O que entra no contrato", tipo: "multi", opcoes: nomes },
+    itens.length ? { tipo: "nota", rotulo: `O escopo detalhado vem do orçamento (${itens.length} ${itens.length === 1 ? "item" : "itens"}, com quantidades e entregas). Desmarcar um serviço tira ele do contrato.` } : null,
+    { nome: "servicos", rotulo: "O que entra no contrato", tipo: "multi", opcoes: [...new Set([...nomes, ...itens.map((i) => i.nome).filter((n) => nomes.includes(n))])] },
     { tipo: "secao", rotulo: "Valores" },
     { nome: "desconto", rotulo: "Desconto sobre a tabela (%)", tipo: "number", largura: "metade", dica: "0" },
     { nome: "mensalidade", rotulo: "Valor mensal (R$)", tipo: "number", largura: "metade" },
@@ -46,32 +58,89 @@ export async function abrirGeradorContrato(clienteId, base = {}) {
     { nome: "vencimentoUtil", rotulo: "Contar em dias úteis (ex.: 5º dia útil)", tipo: "checkbox", largura: "metade" },
     { nome: "valorUnico", rotulo: "Valor do projeto único (R$)", tipo: "number", largura: "metade", mostrarSe: temUnico },
     { nome: "condicaoUnico", rotulo: "Como paga o projeto", largura: "metade", mostrarSe: temUnico, dica: "50% na aprovação e 50% na entrega" },
-    { nome: "verba", rotulo: "Verba de anúncios prevista (opcional)", dica: "Ex.: R$ 600,00 por mês", mostrarSe: temTrafego },
+    { nome: "verba", rotulo: "Verba de anúncios prevista (opcional)", largura: "metade", dica: "Ex.: R$ 600,00 por mês", mostrarSe: temTrafego },
+    { nome: "verbaPaga", rotulo: "Como a verba é paga", tipo: "select", largura: "metade", mostrarSe: temTrafego, opcoes: [["repasse", "Repassada à Hyper (até o dia 5)"], ["direto", "Direto na plataforma, pelo cliente"]] },
     { tipo: "secao", rotulo: "Prazo" },
     { nome: "inicio", rotulo: "Início", tipo: "date", largura: "metade" },
     { nome: "meses", rotulo: "Duração (meses)", tipo: "number", largura: "metade" },
-    { nome: "data", rotulo: "Data da assinatura", tipo: "date", largura: "metade" }
-  ], {
-    contratante: salvo.contratante || "", documento: salvo.documento || "",
+    { nome: "data", rotulo: "Data da assinatura", tipo: "date", largura: "metade" },
+    { tipo: "secao", rotulo: "Condições (Anexo I)" },
+    { nome: "autorizaPortfolio", rotulo: "O cliente autoriza divulgar os trabalhos no portfólio", tipo: "checkbox" },
+    { nome: "condicoesEspeciais", rotulo: "Condições específicas desta negociação (opcional)", tipo: "textarea", dica: "Uma por linha. Ex.: Primeiro mês com 50% de desconto." }
+  ].filter(Boolean), {
+    contratante: salvo.contratante || "", documento: salvo.documento || "", endereco: salvo.endereco || "", representante: salvo.representante || "",
     servicos: base.servicos || salvo.servicos || sugerirServicos(c),
     mensalidade: base.mensalidade ?? k.mensalidade ?? null, valorUnico: base.valorUnico ?? salvo.valorUnico ?? null,
     condicaoUnico: salvo.condicaoUnico || "50% na aprovação e 50% na entrega",
     pagamento: k.pagamento ?? "pos", diaVencimento: k.diaVencimento || 5, vencimentoUtil: k.vencimentoUtil ?? !k.diaVencimento,
-    verba: salvo.verba || k.verbaAnuncios || "", inicio: salvo.inicio || proximoMes(), meses: salvo.meses || 12, data: hojeISO(),
-    desconto: base.desconto ?? salvo.desconto ?? 0
+    verba: salvo.verba || k.verbaAnuncios || "", verbaPaga: salvo.verbaPaga || "repasse",
+    inicio: salvo.inicio || proximoMes(), meses: salvo.meses || 12, data: hojeISO(),
+    desconto: base.desconto ?? salvo.desconto ?? 0,
+    autorizaPortfolio: base.autorizaPortfolio ?? salvo.autorizaPortfolio ?? false, condicoesEspeciais: salvo.condicoesEspeciais || ""
   }, { rotuloSalvar: "Ver contrato", largo: true });
   ligarPrecos([...document.querySelectorAll(".modal form")].pop(), { preencher: base.mensalidade == null && base.valorUnico == null && !k.mensalidade });
   const v = await promessa;
   if (!v) return;
-  if (!v.servicos.length) { avisar("Marque pelo menos um serviço.", "erro"); return abrirGeradorContrato(clienteId, base); }
+  if (!v.servicos.length && !itens.some((i) => !servicoPorNome(i.nome))) { avisar("Marque pelo menos um serviço.", "erro"); return abrirGeradorContrato(clienteId, { ...base, novo: true }); }
   // Guarda o que foi usado: o próximo contrato do cliente já vem preenchido, e a mensalidade alimenta o Financeiro
   const { data, ...guardar } = v;
+  const extras = { itens, descontoOrcamento: base.descontoOrcamento ?? salvo.descontoOrcamento ?? 0, acrescimo: base.acrescimo ?? salvo.acrescimo ?? 0, orcamentoId: base.orcamentoId || salvo.orcamentoId || "", versaoModelo: configComercial().modeloContrato ? "personalizado" : VERSAO_MODELO };
+  const texto = textoContrato({ ...v, ...extras, data: data || hojeISO() });
   await salvarComId("contratos", clienteId, {
-    clienteId, dadosContrato: { ...guardar, geradoEm: Date.now() },
+    clienteId, dadosContrato: { ...guardar, ...extras, geradoEm: Date.now() },
     ...(Number(v.mensalidade) > 0 ? { mensalidade: Number(v.mensalidade) } : {}),
-    diaVencimento: Number(v.diaVencimento) || 5, vencimentoUtil: !!v.vencimentoUtil, pagamento: v.pagamento, verbaAnuncios: v.verba || ""
+    diaVencimento: Number(v.diaVencimento) || 5, vencimentoUtil: !!v.vencimentoUtil, pagamento: v.pagamento, verbaAnuncios: v.verba || "",
+    // Texto gerado: rascunho até ser marcado como assinado (aí vira cópia guardada que não muda)
+    status: CONTRATO_ASSINADO.includes(k.status) || !k.status ? "gerado" : k.status,
+    rascunho: { texto, versao: extras.versaoModelo, em: Date.now() }
   });
-  previaContrato(`Contrato ${c?.nome || ""}`, textoContrato({ ...v, data: data || hojeISO() }));
+  previaContrato(`Contrato ${c?.nome || ""}`, texto, { clienteId });
+}
+
+/* ---------------- Situação do contrato e cópia assinada ---------------- */
+
+/** Rótulo da situação do contrato. */
+export const rotuloStatusContrato = (st) => STATUS_CONTRATO.find(([v]) => v === st)?.[1] || "";
+
+/**
+ * Muda a situação do contrato. Ao marcar como assinado, o texto gerado (com os ajustes feitos na prévia)
+ * vira uma cópia guardada em `assinados`, que não muda mais, nem se o modelo padrão mudar.
+ */
+export async function mudarStatusContrato(clienteId, status) {
+  const k = contrato(clienteId);
+  const valores = { status, statusEm: Date.now() };
+  if (status === "assinado" && !CONTRATO_ASSINADO.includes(k.status)) {
+    if (!k.rascunho?.texto) { avisar("Gere o contrato antes de marcar como assinado.", "erro"); return false; }
+    if (!(await confirmar("Guardar o texto atual como contrato assinado? Ele fica guardado assim, mesmo que o modelo mude depois."))) return false;
+    const chave = `a${Date.now()}`;
+    valores.assinados = { ...(k.assinados || {}), [chave]: { texto: k.rascunho.texto, versao: k.rascunho.versao || "", assinadoEm: hojeISO(), guardadoEm: Date.now(), orcamentoId: k.dadosContrato?.orcamentoId || "" } };
+    valores.assinadoAtual = chave;
+  }
+  await salvarComId("contratos", clienteId, valores);
+  avisar(`Contrato: ${rotuloStatusContrato(status).toLowerCase()}.`);
+  return true;
+}
+
+/** Abre a cópia assinada (só leitura), com PDF e Word. */
+export function verContratoAssinado(clienteId, chave) {
+  const k = contrato(clienteId);
+  const a = k.assinados?.[chave || k.assinadoAtual];
+  if (!a) { avisar("Nenhum contrato assinado guardado.", "erro"); return; }
+  const c = porId("clientes", clienteId);
+  previaContrato(`Contrato ${c?.nome || ""} (assinado em ${a.assinadoEm.split("-").reverse().join("/")})`, a.texto, { soLeitura: true });
+}
+
+/** Contrato já assinado: ver o guardado ou gerar um novo (renovação ou aditivo). */
+function escolherContratoAssinado(clienteId) {
+  return new Promise((resolve) => {
+    let escolha = null;
+    const fechar = abrirModal("Contrato assinado", el("div", {},
+      el("p", {}, "Este cliente já tem um contrato assinado, guardado como foi assinado. Gerar um novo (renovação ou aditivo) não muda o assinado."),
+      el("div", { class: "acoes" },
+        el("button", { class: "secundario", onClick: () => { escolha = "ver"; fechar(); verContratoAssinado(clienteId); } }, "Ver o assinado"),
+        el("button", { class: "confirmar", onClick: () => { escolha = "novo"; fechar(); } }, "Gerar um novo"))),
+    { aoFechar: () => resolve(escolha) });
+  });
 }
 
 /** Preço de tabela dos serviços marcados (Financeiro → Configurar). */
@@ -123,18 +192,25 @@ function ligarPrecos(form, { preencher }) {
   if (preencher) aplicar(); else resumo();
 }
 
-function previaContrato(titulo, texto) {
-  const area = el("textarea", { class: "previa-contrato", rows: 22, "aria-label": "Texto do contrato" });
+function previaContrato(titulo, texto, { clienteId, soLeitura } = {}) {
+  const area = el("textarea", { class: "previa-contrato", rows: 22, "aria-label": "Texto do contrato", readOnly: !!soLeitura });
   area.value = texto;
+  // Ajustes feitos aqui ficam no texto guardado (é ele que vira a cópia assinada)
+  let guardado = texto;
+  const guardar = async () => {
+    if (soLeitura || !clienteId || area.value === guardado) return;
+    guardado = area.value;
+    await salvarComId("contratos", clienteId, { rascunho: { ...(contrato(clienteId).rascunho || {}), texto: area.value, em: Date.now() } });
+  };
   const html = () => documentoContrato(titulo, area.value);
   abrirModal(titulo, el("div", {},
-    el("p", { class: "subtitulo" }, "Confira e ajuste o texto aqui se precisar. Depois baixe em PDF (para enviar) ou em Word (para editar)."),
+    el("p", { class: "subtitulo" }, soLeitura ? "Cópia guardada do contrato assinado. Não muda, mesmo que o modelo padrão mude." : "Confira e ajuste o texto aqui se precisar. Depois baixe em PDF (para enviar) ou em Word (para editar). Quando o cliente assinar, marque em Financeiro → Contratos."),
     area,
     el("div", { class: "acoes" },
-      el("button", { class: "secundario", onClick: async () => { await navigator.clipboard.writeText(area.value).catch(() => {}); avisar("Texto copiado."); } }, "Copiar texto"),
-      el("button", { class: "secundario", onClick: () => baixarWord(html(), nomeArquivo(titulo)) }, "⬇ Word"),
-      el("button", { class: "confirmar", onClick: async () => { if (!(await abrirParaPDF(html()))) avisar("Permita pop-ups para este site para gerar o PDF.", "erro"); } }, "⬇ PDF"))),
-  { largo: true });
+      el("button", { class: "secundario", onClick: async () => { await guardar(); await navigator.clipboard.writeText(area.value).catch(() => {}); avisar("Texto copiado."); } }, "Copiar texto"),
+      el("button", { class: "secundario", onClick: async () => { await guardar(); baixarWord(html(), nomeArquivo(titulo)); } }, "⬇ Word"),
+      el("button", { class: "confirmar", onClick: async () => { const pdf = abrirParaPDF(html()); await guardar(); if (!(await pdf)) avisar("Permita pop-ups para este site para gerar o PDF.", "erro"); } }, "⬇ PDF"))),
+  { largo: true, aoFechar: () => guardar() });
 }
 
 /* ---------------- Orçamento ---------------- */
@@ -146,7 +222,7 @@ export function abrirOrcamentoNovo(o = {}) {
   const estado = {
     para: o.para || "", clienteId: o.clienteId || "", titulo: o.titulo || "", data: o.data || hojeISO(), validade: o.validade ?? 15,
     desconto: o.desconto ?? 0, acrescimo: o.acrescimo ?? 0, recorrente: o.recorrente ?? false, motivoAcrescimo: o.motivoAcrescimo ?? "urgência", status: o.status || "rascunho", apresentacao: o.apresentacao || "", sobre: o.sobre || "",
-    organizacao: o.organizacao ?? o.observacoes ?? "", parcelas: o.parcelas ?? 1, descontoAvista: o.descontoAvista ?? 0, condicoes: o.condicoes || "",
+    autorizaPortfolio: !!o.autorizaPortfolio, organizacao: o.organizacao ?? o.observacoes ?? "", parcelas: o.parcelas ?? 1, descontoAvista: o.descontoAvista ?? 0, condicoes: o.condicoes || "",
     itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || (i.descricao ? [i.descricao] : []))] })),
     tabela: o.tabela || tabelasPreco()[0] || ""
   };
@@ -279,6 +355,8 @@ export function abrirOrcamentoNovo(o = {}) {
       campo("Condições de pagamento (vazio = automático)", condicoes, "")),
     totais,
     campo("Organização do projeto (opcional)", entrada("organizacao", { tag: "textarea", rows: 2, placeholder: "Cronograma, o que o cliente precisa enviar, prazos…" }), ""),
+    el("label", { class: "campo campo-check", title: textoPortfolio() }, el("input", { type: "checkbox", checked: estado.autorizaPortfolio, onChange: (e) => (estado.autorizaPortfolio = e.target.checked) }),
+      el("span", {}, "Pedir autorização para divulgar no portfólio (entra na proposta e no contrato)")),
     el("div", { class: "acoes" },
       el("button", { class: "secundario", onClick: async () => { if (await salvar()) { fechar(); avisar("Orçamento salvo."); } } }, "Salvar"),
       el("button", { class: "secundario", onClick: async () => { const s = await salvar(); if (s) baixarWord(await documentoOrcamento(s), nomeArquivo(`orcamento ${s.titulo || ""} ${s.para}`)); } }, "⬇ Word"),
@@ -309,7 +387,13 @@ async function contratoDoOrcamento(o) {
   }
   const t = totaisOrcamento(o);
   const nomes = servicosCatalogo().map((s) => s.nome);
-  await abrirGeradorContrato(clienteId, { servicos: (o.itens || []).map((i) => i.nome).filter((n) => nomes.includes(n)), mensalidade: t.mensal || null, valorUnico: t.unico || null, desconto: Number(o.desconto) || 0 });
+  await abrirGeradorContrato(clienteId, {
+    servicos: (o.itens || []).map((i) => i.nome).filter((n) => nomes.includes(n)), mensalidade: t.mensal || null, valorUnico: t.unico || null,
+    desconto: Number(o.desconto) || 0, descontoOrcamento: Number(o.desconto) || 0, acrescimo: Number(o.acrescimo) || 0,
+    itens: (o.itens || []).filter((i) => i.nome).map(({ nome, variacao, qtd, preco, tipo, unidade, detalhes, nota, aPartir, terceiro }) =>
+      ({ nome, variacao: variacao || "", qtd: Number(qtd) || 1, preco: Number(preco) || 0, tipo: tipo || "mensal", unidade: unidade || "", detalhes: detalhes || [], nota: nota || "", aPartir: !!aPartir, terceiro: terceiro || "" })),
+    autorizaPortfolio: !!o.autorizaPortfolio, orcamentoId: o.id || "", novo: true
+  });
 }
 
 /* ---------------- Configurar (Financeiro) ---------------- */
@@ -319,7 +403,7 @@ export function abaConfigurar() {
   const salvar = async (valores, msg) => { await salvarComId("config", "comercial", valores); avisar(msg); };
 
   // Dados da Hyper
-  const hyper = { nome: "", documento: "", cidade: "", foro: "", instagram: "", email: "", whatsapp: "", slogan: "", ...(cfg.contratada || {}) };
+  const hyper = { nome: "", documento: "", endereco: "", representante: "", cidade: "", foro: "", instagram: "", email: "", whatsapp: "", slogan: "", ...(cfg.contratada || {}) };
   const condicoesGerais = el("textarea", { id: "condicoes-gerais", rows: 5, placeholder: "Uma por linha. Ex.: Até duas rodadas de alteração dentro do briefing aprovado." });
   condicoesGerais.value = cfg.condicoesGerais || "";
   const pedidoMin = el("input", { id: "pedido-minimo", type: "number", min: "0", step: "1", value: cfg.pedidoMinimo ?? "", placeholder: "Ex.: 150" });
@@ -458,6 +542,8 @@ export function abaConfigurar() {
       el("div", { class: "form-grade" },
         campoTexto(hyper, "nome", "Nome / razão social (CONTRATADA)", "Seu nome completo ou razão social"),
         campoTexto(hyper, "documento", "Documento", "CNPJ 00.000.000/0001-00"),
+        campoTexto(hyper, "endereco", "Endereço (contrato)", "Rua, número, bairro, cidade/UF"),
+        campoTexto(hyper, "representante", "Representante legal (contrato)", "Nome e CPF de quem assina"),
         campoTexto(hyper, "cidade", "Cidade da assinatura", "Cidade/UF"),
         campoTexto(hyper, "foro", "Foro", "Cidade/UF"),
         campoTexto(hyper, "instagram", "Instagram (rodapé da proposta)", "@hyper.estrategiadigital"),
