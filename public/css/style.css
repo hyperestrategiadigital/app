@@ -1099,3 +1099,21 @@ button.numero.numero-pendencias small { display: block; margin-top: 4px; font-si
 
 /* Situação do contrato (Financeiro → Contratos) */
 .linha-tabela select.status-contrato { width: auto; min-width: 0; padding: 4px 8px; font-size: 12px; }
+
+/* Proposta por link (proposta.html) */
+.proposta-doc { width: 100%; min-height: 600px; border: 0; background: var(--cor-superficie); border-radius: var(--raio-pequeno); box-shadow: var(--sombra); margin: 12px 0 16px; display: block; }
+.proposta-aceite .acoes-esquerda { margin: 12px 0; }
+.proposta-ajuste { margin-top: 8px; }
+.proposta-resposta.aceita { border-left: 6px solid var(--cor-ok); }
+.proposta-resposta.ajuste { border-left: 6px solid var(--cor-alerta); }
+.lista-pendencias-propostas { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.pendencia-proposta { border: 1px solid var(--hyper-gelo); border-radius: var(--raio-pequeno); padding: 10px 12px; }
+.pendencia-proposta p { margin: 4px 0 8px; }
+.resumo .numero.clicavel { cursor: pointer; }
+.resumo .numero.clicavel.ativo { outline: 2px solid var(--hyper-roxo); }
+.modelos-orcamento { margin: 8px 0 16px; }
+.modelos-orcamento summary { cursor: pointer; font-weight: 600; }
+.aviso-nao-salvo { position: sticky; bottom: 12px; z-index: 5; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+button.numero { text-align: left; font: inherit; color: var(--cor-texto); width: 100%; display: block; }
+button.numero:hover, button.numero:focus-visible { background: var(--cor-superficie); color: var(--cor-texto); box-shadow: 0 0 0 2px var(--hyper-gelo), var(--sombra); }
+.busca-servico { max-width: 320px; }

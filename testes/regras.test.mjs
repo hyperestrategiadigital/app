@@ -368,3 +368,25 @@ test("contrato assinado: a cópia guardada não muda nem sai; dá para acrescent
   await assertFails(updateDoc(doc(como("admin"), k), { "assinados.a1.texto": "Mudado" }));
   await assertFails(setDoc(doc(como("financeiro"), k), { status: "gerado" }, { merge: true }));
 });
+
+test("proposta por link: quem tem o link lê e responde uma vez; só administrador cria e lista", async () => {
+  const p = `${E}/propostas/t1`;
+  const base = { orcamentoId: "o1", clienteId: "", para: "Cliente", titulo: "Projeto", html: "<p>x</p>", pedirPortfolio: true, expiraEm: Date.now() + 86400000 };
+  await assertFails(setDoc(doc(como("financeiro"), p), base));
+  await assertSucceeds(setDoc(doc(como("admin"), p), base));
+  await assertSucceeds(ler(null, p));
+  await assertFails(getDocs(collection(como(null), `${E}/propostas`)));
+  await assertFails(getDocs(collection(como("basico"), `${E}/propostas`)));
+  const r = { aceito: true, nome: "Pessoa", autorizaPortfolio: true, comentario: "", em: Date.now() };
+  await assertFails(updateDoc(doc(como(null), p), { resposta: r, html: "<p>outro</p>" }));
+  await assertFails(updateDoc(doc(como(null), p), { resposta: { ...r, extra: 1 } }));
+  await assertFails(updateDoc(doc(como(null), p), { resposta: { ...r, nome: "" } }));
+  await assertSucceeds(updateDoc(doc(como(null), p), { resposta: r }));
+  await assertFails(updateDoc(doc(como(null), p), { resposta: { ...r, aceito: false } }));
+  await assertSucceeds(updateDoc(doc(como("admin"), p), { aplicadaEm: Date.now() }));
+  // Vencido: ninguém de fora lê nem responde
+  const v = `${E}/propostas/t2`;
+  await assertSucceeds(setDoc(doc(como("admin"), v), { ...base, expiraEm: Date.now() - 1000 }));
+  await assertFails(ler(null, v));
+  await assertFails(updateDoc(doc(como(null), v), { resposta: r }));
+});

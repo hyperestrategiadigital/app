@@ -45,7 +45,7 @@ export function tarefaVisivel(t) {
 export function colecoesPermitidas() {
   if (ehCliente()) return ["clientes", "marcas", "tarefas", "membros"];
   const base = ["clientes", "marcas", "tarefas", "compromissos", "recorrencias", "membros", "campanhas"];
-  if (pode("financeiro")) base.push("financeiro", "orcamentos", "contratos");
+  if (pode("financeiro")) base.push("financeiro", "orcamentos", "contratos", "propostas");
   if (pode("trafego")) base.push("contasAds", "manutencoes");
   if (pode("conteudo")) base.push("aprovacoes");
   return base;

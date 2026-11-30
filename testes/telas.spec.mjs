@@ -591,6 +591,122 @@ test("orçamento: duplicar cria um rascunho igual para ajustar; serviços inativ
   expect(erros).toEqual([]);
 });
 
+test("proposta por link: o cliente lê, autoriza o portfólio e aceita; a resposta vai para o orçamento e para Pendências", async ({ page, context }) => {
+  const erros = await abrir(page);
+  await page.evaluate(async () => {
+    const db = await import("/js/db.js");
+    const o = { para: "Cliente Fictício", titulo: "Projeto de lançamento", status: "rascunho", data: new Date().toISOString().slice(0, 10), validade: 15, autorizaPortfolio: true,
+      itens: [{ nome: "Material especial", qtd: 1, preco: 80, tipo: "unico", aPartir: true, detalhes: ["Peça principal"] }] };
+    await db.salvarComId("orcamentos", "op", o);
+    (await import("/js/views/comercial.js")).abrirOrcamentoNovo({ ...o, id: "op" });
+  });
+  await page.getByRole("button", { name: "🔗 Link para o cliente" }).click();
+  const link = await page.getByLabel("Link da proposta").inputValue();
+  expect(link).toMatch(/proposta\.html\?t=[a-f0-9]{32}$/);
+  const o1 = await page.evaluate(() => window.__store["espacos/hyper/orcamentos"].op);
+  expect(o1.status).toBe("enviado");
+  expect(o1.enviadoEm).toBeGreaterThan(0);
+  // A fotografia não leva custos nem margem; a autorização é o cliente que marca
+  const foto = await page.evaluate((t) => window.__store["espacos/hyper/propostas"][t], link.split("t=")[1]);
+  expect(foto.html).toContain("Projeto de lançamento".toUpperCase());
+  expect(foto.html).toContain("o valor mostrado é o inicial");
+  expect(foto.html).not.toContain("Autorização de divulgação");
+  expect(foto.html).not.toMatch(/margem/i);
+  const cliente = await context.newPage();
+  await rotearMocks(cliente);
+  await cliente.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+  await expect(cliente.locator("iframe.proposta-doc")).toBeVisible();
+  await cliente.getByRole("button", { name: "Aceitar a proposta" }).click();
+  await expect(cliente.locator(".aviso")).toContainText("Escreva seu nome");
+  await cliente.fill("#proposta-nome", "Pessoa Fictícia");
+  await cliente.locator("#proposta-portfolio").check();
+  await cliente.getByRole("button", { name: "Aceitar a proposta" }).click();
+  await expect(cliente.locator(".proposta-resposta")).toContainText("Proposta aceita");
+  // Abrir de novo: mostra a resposta, sem botões
+  await cliente.reload();
+  await expect(cliente.locator(".proposta-resposta")).toContainText("Aceita por Pessoa Fictícia");
+  await expect(cliente.getByRole("button", { name: "Aceitar a proposta" })).toHaveCount(0);
+  // Volta para o orçamento e aparece em Pendências
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/orcamentos"].op.status), { timeout: 10000 }).toBe("aprovado");
+  const o2 = await page.evaluate(() => window.__store["espacos/hyper/orcamentos"].op);
+  expect(o2).toMatchObject({ autorizaPortfolio: true, aceitoPor: "Pessoa Fictícia", respostaProposta: { aceito: true, autorizaPortfolio: true, vistoEm: 0 } });
+  await page.goto("/#/hoje");
+  const quadro = page.locator(".numero-pendencias");
+  await expect(quadro).toContainText("1 proposta(s) respondida(s)");
+  await quadro.click();
+  const item = page.locator(".modal .pendencia-proposta", { hasText: "Projeto de lançamento" });
+  await expect(item).toContainText("Aceita por Pessoa Fictícia");
+  await expect(item).toContainText("autorizou o portfólio");
+  await expect(item.getByRole("button", { name: "📄 Gerar contrato" })).toBeVisible();
+  await item.getByRole("button", { name: "Ok, visto" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/orcamentos"].op.respostaProposta.vistoEm)).toBeGreaterThan(0);
+  await expect(page.locator(".modal .pendencia-proposta")).toHaveCount(0);
+  expect(erros).toEqual([]);
+});
+
+test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, busca de serviço e serviços salvos ao sair", async ({ page }) => {
+  const erros = await abrir(page);
+  const hoje = new Date().toISOString().slice(0, 10);
+  await page.evaluate(async (hoje) => {
+    const db = await import("/js/db.js");
+    await db.salvarComId("config", "comercial", { servicos: [
+      { id: "s1", nome: "Planejamento mensal", categoria: "Estratégia", tipo: "mensal", preco: 150 },
+      { id: "s2", nome: "Carrossel completo", categoria: "Conteúdo", tipo: "unico", unidade: "Conteúdo", preco: 90 }] });
+    const item = [{ nome: "Planejamento mensal", qtd: 1, preco: 150, tipo: "mensal", detalhes: [] }];
+    await db.salvarComId("orcamentos", "parado", { para: "Cliente Parado", titulo: "Proposta parada", status: "enviado", data: hoje, validade: 30, enviadoEm: Date.now() - 5 * 86400000, itens: item });
+    await db.salvarComId("orcamentos", "ok", { para: "Cliente Aprovado", titulo: "Proposta aprovada", status: "aprovado", data: hoje, itens: item });
+  }, hoje);
+  // Sem retorno há 5 dias: aparece em Pendências; "Lembrar em 3 dias" tira por enquanto
+  await page.goto("/#/hoje");
+  await page.locator(".numero-pendencias").click();
+  const parado = page.locator(".modal .pendencia-proposta", { hasText: "Proposta parada" });
+  await expect(parado).toContainText("Enviado há 5 dias, sem resposta");
+  await parado.getByRole("button", { name: "Lembrar em 3 dias" }).click();
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/orcamentos"].parado.lembrarEm)).toBeTruthy();
+  await expect(page.locator(".modal .pendencia-proposta")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // Quadros filtram; aprovado tem Contrato na linha
+  await page.goto("/#/financeiro/orcamentos");
+  await page.locator(".resumo button", { hasText: "Aprovado" }).click();
+  await expect(page.locator(".lista-orcamentos .linha-tabela")).toHaveCount(1);
+  await expect(page.locator(".lista-orcamentos .linha-tabela")).toContainText("Cliente Aprovado");
+  await expect(page.locator(".lista-orcamentos .linha-tabela").getByRole("button", { name: "📄 Contrato" })).toBeVisible();
+  await page.getByRole("button", { name: "Mostrar todos" }).click();
+  await expect(page.locator(".lista-orcamentos .linha-tabela")).toHaveCount(2);
+  // Salvar como modelo e usar o modelo
+  await page.locator(".linha-tabela", { hasText: "Cliente Aprovado" }).locator("strong").click();
+  await page.getByRole("button", { name: "☆ Salvar como modelo" }).click();
+  await expect(page.locator(".modelos-orcamento summary")).toContainText("Modelos de orçamento (1)");
+  await expect(page.locator(".lista-orcamentos .linha-tabela", { hasText: "Proposta aprovada" })).toHaveCount(1);
+  await page.locator(".modelos-orcamento summary").click();
+  await page.locator(".modelos-orcamento").getByRole("button", { name: "Usar" }).click();
+  await expect(page.locator(".modal input[placeholder='Nome da empresa ou pessoa']")).toHaveValue("");
+  // Busca de serviço: digita e escolhe; no orçamento a partir do modelo, soma um item
+  await page.getByLabel("Adicionar serviço").fill("Carrossel completo");
+  await page.getByLabel("Adicionar serviço").dispatchEvent("change");
+  await expect(page.locator(".item-orcamento")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  const novo = await page.evaluate(() => Object.values(window.__store["espacos/hyper/orcamentos"]).find((o) => !o.modelo && o.titulo === "Proposta aprovada" && o.status === "rascunho"));
+  expect(novo).toMatchObject({ para: "", modelo: false });
+  // Orçamento novo: a busca troca o item inicial em vez de somar
+  await page.getByRole("button", { name: "+ Orçamento" }).click();
+  await page.getByLabel("Adicionar serviço").fill("Carrossel completo");
+  await page.getByLabel("Adicionar serviço").dispatchEvent("change");
+  await expect(page.locator(".item-orcamento")).toHaveCount(1);
+  await expect(page.getByLabel("Preço (R$)").first()).toHaveValue("90");
+  await page.keyboard.press("Escape");
+  // Serviços: mudou e saiu sem salvar → salva sozinho
+  await page.goto("/#/financeiro/configurar");
+  const primeiro = page.locator(".item-config").first();
+  await primeiro.locator("> summary").click();
+  await primeiro.getByLabel("Nome", { exact: true }).fill("Planejamento estratégico mensal");
+  await expect(page.locator(".aviso-nao-salvo")).toBeVisible();
+  await page.goto("/#/hoje");
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial.servicos.map((x) => x.nome))).toContain("Planejamento estratégico mensal");
+  expect(erros).toEqual([]);
+});
+
 test("orçamento: monta com os serviços do catálogo e calcula o total com desconto", async ({ page }) => {
   await abrir(page);
   await page.goto("/#/financeiro/orcamentos");

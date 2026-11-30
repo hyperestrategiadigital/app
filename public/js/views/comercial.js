@@ -4,6 +4,7 @@ import { el, avisar, formulario, abrirModal, confirmar, fecharModais, hojeISO, f
 import { dados, porId, contrato, salvarComId, criar, atualizar, opcoesClientes } from "../db.js";
 import { STATUS_ORCAMENTO, CATEGORIAS_FIN } from "../constantes.js";
 import { tabelasPreco, precoNa, lerTabelaColada, juntarTabela, tipoPreco, ativo, tempoEquivalente, horaReferencia, pedidoMinimo } from "../comercial.js";
+import { gerarLinkProposta } from "../propostas.js";
 import { STATUS_CONTRATO, CONTRATO_ASSINADO, VERSAO_MODELO, areasDoContrato, textoPortfolio } from "../comercial.js";
 import { configComercial, servicosCatalogo, servicoPorNome, SERVICOS_PADRAO, MODELO_CONTRATO, textoContrato, documentoContrato, abrirParaPDF, baixarWord, totaisOrcamento, documentoOrcamento, despesasFixas, textoPagamento, entregasDe } from "../comercial.js";
 
@@ -226,6 +227,8 @@ export function abrirOrcamentoNovo(o = {}) {
     itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || (i.descricao ? [i.descricao] : []))] })),
     tabela: o.tabela || tabelasPreco()[0] || ""
   };
+  // Orçamento novo começa com um item; se ninguém mexer nele, a busca de serviço troca esse item em vez de somar
+  let padraoIntocado = !estado.itens.length;
   if (!estado.itens.length) estado.itens.push(itemDe(catalogo[0], 1, estado.tabela, estado.recorrente));
   // Tabela de preço (ex.: a cidade): trocar refaz os preços dos itens que vêm da tabela
   const tabela = tabelasPreco().length ? el("select", { "aria-label": "Tabela de preço", onChange: (e) => {
@@ -253,7 +256,7 @@ export function abrirOrcamentoNovo(o = {}) {
     opcoesClientes().map(([v, r]) => el("option", { value: v, selected: v === estado.clienteId }, v ? r : "— Ainda não é cliente —")));
   const para = entrada("para", { placeholder: "Nome da empresa ou pessoa", required: true });
   const status = el("select", { onChange: (e) => (estado.status = e.target.value) }, STATUS_ORCAMENTO.map(([v, r]) => el("option", { value: v, selected: v === estado.status }, r)));
-  const lista = el("div", { class: "itens-orcamento" });
+  const lista = el("div", { class: "itens-orcamento", onInput: () => (padraoIntocado = false), onChange: () => (padraoIntocado = false) });
   const totais = el("div", { class: "totais-orcamento" });
   const condicoes = entrada("condicoes", { tag: "textarea", rows: 2 });
 
@@ -320,10 +323,23 @@ export function abrirOrcamentoNovo(o = {}) {
   }
   desenhar();
 
+  // Busca para adicionar: digita parte do nome e escolhe (mais rápido que rolar a lista do catálogo)
+  const buscaServico = el("input", { type: "search", list: "lista-servicos-orcamento", class: "busca-servico", placeholder: "Adicionar serviço: digite para buscar…", "aria-label": "Adicionar serviço",
+    onChange: (e) => {
+      const s = catalogo.find((x) => x.nome === e.target.value);
+      if (!s) return;
+      // Troca o item vazio do começo (orçamento novo) ou acrescenta no fim
+      if (padraoIntocado && estado.itens.length === 1) estado.itens[0] = itemDe(s, 1, estado.tabela, estado.recorrente); else estado.itens.push(itemDe(s, 1, estado.tabela, estado.recorrente));
+      e.target.value = "";
+      padraoIntocado = false;
+      desenhar();
+    } });
   const montar = () => {
     const t = totaisOrcamento(estado);
     const itens = estado.itens.filter((i) => i.nome);
-    return { ...estado, itens, valorMensal: t.mensal, valorUnico: t.unico, valor: t.unico || t.mensal, recorrente: t.mensal > 0 && !t.unico, descricao: estado.titulo || itens.map((i) => i.nome).join(" + ") };
+    // Enviado: guarda quando, para o lembrete de retorno em Pendências
+    const envio = estado.status === "enviado" && !o.enviadoEm ? { enviadoEm: Date.now() } : {};
+    return { ...estado, ...envio, itens, valorMensal: t.mensal, valorUnico: t.unico, valor: t.unico || t.mensal, recorrente: t.mensal > 0 && !t.unico, descricao: estado.titulo || itens.map((i) => i.nome).join(" + ") };
   };
   const salvar = async () => {
     if (!estado.para.trim()) { avisar("Diga para quem é o orçamento.", "erro"); return null; }
@@ -344,7 +360,8 @@ export function abrirOrcamentoNovo(o = {}) {
       campo("Sobre a proposta", entrada("sobre", { tag: "textarea", rows: 2, placeholder: "O que está incluído e o que já faz parte do mensal (opcional)." }), "")),
     el("h3", { class: "form-secao" }, "Escopo e investimento"),
     lista,
-    el("div", { class: "acoes-esquerda" }, el("button", { class: "secundario mini", onClick: () => { estado.itens.push(itemDe(catalogo[0], 1, estado.tabela, estado.recorrente)); desenhar(); } }, "+ Item"),
+    el("div", { class: "acoes-esquerda" }, buscaServico, el("datalist", { id: "lista-servicos-orcamento" }, catalogo.map((s) => el("option", { value: s.nome, label: `${s.categoria ? `${s.categoria} · ` : ""}${rotuloServico(s).split(" · ").slice(1).join(" · ")}` }))),
+      el("button", { class: "secundario mini", onClick: () => { estado.itens.push(itemDe(catalogo[0], 1, estado.tabela, estado.recorrente)); desenhar(); } }, "+ Item"),
       el("a", { class: "link", href: "#/financeiro/configurar", onClick: () => fechar() }, "Editar a tabela de preços")),
     el("div", { class: "form-grade" },
       campo("Desconto sobre a tabela (%)", entrada("desconto", { type: "number", min: "0", max: "100", step: "0.5" })),
@@ -360,7 +377,9 @@ export function abrirOrcamentoNovo(o = {}) {
     el("div", { class: "acoes" },
       el("button", { class: "secundario", onClick: async () => { if (await salvar()) { fechar(); avisar("Orçamento salvo."); } } }, "Salvar"),
       el("button", { class: "secundario", onClick: async () => { const s = await salvar(); if (s) baixarWord(await documentoOrcamento(s), nomeArquivo(`orcamento ${s.titulo || ""} ${s.para}`)); } }, "⬇ Word"),
+      el("button", { class: "secundario", title: "Link para o cliente ler a proposta e aceitar ou pedir ajuste", onClick: async () => { const s = await salvar(); if (s) { fechar(); await gerarLinkProposta(s); } } }, "🔗 Link para o cliente"),
       editando ? el("button", { class: "secundario", title: "Cria uma cópia deste orçamento para ajustar", onClick: async () => { const s = await salvar(); if (s) { fechar(); await duplicarOrcamento(s); } } }, "⧉ Duplicar") : null,
+      editando ? el("button", { class: "secundario", title: "Guarda como modelo para começar outros orçamentos a partir dele", onClick: async () => { const s = await salvar(); if (s) { fechar(); await salvarComoModelo(s); } } }, "☆ Salvar como modelo") : null,
       editando ? el("button", { class: "secundario", onClick: async () => { const s = await salvar(); if (s) { fechar(); await contratoDoOrcamento(s); } } }, "📄 Gerar contrato") : null,
       el("button", { class: "confirmar", onClick: async () => {
         if (!estado.para.trim()) { avisar("Diga para quem é o orçamento.", "erro"); return; }
@@ -372,13 +391,23 @@ export function abrirOrcamentoNovo(o = {}) {
 }
 
 /** Duplica o orçamento (rascunho com data de hoje) e abre a cópia para ajustar. */
-export async function duplicarOrcamento(o) {
-  const { id, criadoEm, atualizadoEm, ...resto } = o;
-  const copia = { ...resto, titulo: `${o.titulo || o.descricao || o.para} (cópia)`, status: "rascunho", data: hojeISO(),
+export async function duplicarOrcamento(o, { deModelo = false } = {}) {
+  // A cópia não leva o que é do envio e da resposta (link, aceite, lembrete)
+  const { id, criadoEm, atualizadoEm, propostaToken, enviadoEm, respostaProposta, aceitoEm, aceitoPor, lembrarEm, modelo, ...resto } = o;
+  const copia = { ...resto, modelo: false, titulo: deModelo ? o.titulo || "" : `${o.titulo || o.descricao || o.para} (cópia)`, status: "rascunho", data: hojeISO(),
+    ...(deModelo ? { para: "", clienteId: "" } : {}),
     itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || [])] })) };
   const ref = await criar("orcamentos", copia);
-  avisar("Orçamento duplicado. Ajuste o que mudar e salve.");
+  avisar(deModelo ? "Orçamento criado a partir do modelo. Preencha para quem é e ajuste." : "Orçamento duplicado. Ajuste o que mudar e salve.");
   abrirOrcamentoNovo({ ...copia, id: ref.id });
+}
+
+/** Modelo de orçamento (ex.: um pacote): fica separado da lista e serve de ponto de partida. */
+export async function salvarComoModelo(o) {
+  const { id, criadoEm, atualizadoEm, propostaToken, enviadoEm, respostaProposta, aceitoEm, aceitoPor, lembrarEm, ...resto } = o;
+  await criar("orcamentos", { ...resto, modelo: true, status: "rascunho", para: o.titulo || o.para, clienteId: "",
+    itens: (o.itens || []).map((i) => ({ ...i, detalhes: [...(i.detalhes || [])] })) });
+  avisar("Modelo salvo. Ele fica em Orçamentos → Modelos.");
 }
 
 function itemDe(s, qtd = 1, tabela = "", recorrente = false) {
@@ -389,7 +418,7 @@ function itemDe(s, qtd = 1, tabela = "", recorrente = false) {
 }
 
 /** Orçamento aprovado → contrato. Se ainda não é cliente, cria o cliente antes. */
-async function contratoDoOrcamento(o) {
+export async function contratoDoOrcamento(o) {
   let clienteId = o.clienteId;
   if (!clienteId) {
     if (!(await confirmar(`${o.para} ainda não é cliente. Criar o cliente e gerar o contrato?`))) return;
@@ -409,6 +438,21 @@ async function contratoDoOrcamento(o) {
 
 /* ---------------- Configurar (Financeiro) ---------------- */
 
+/** Edição dos serviços ainda não salva (sobrevive ao redesenho da tela). */
+let edicaoServicos = null;
+const dadosServicos = (servicos, tabelas, hora) => ({
+  servicos: servicos.filter((s) => s.nome.trim()).map((s) => ({ ...s, precos: Object.fromEntries(Object.entries(s.precos || {}).filter(([, v]) => v != null)) })),
+  tabelas, horaReferencia: Number(hora) || 0
+});
+// Saiu da tela sem salvar: salva sozinho (nada se perde); fechar a aba pede confirmação do navegador
+addEventListener("hashchange", () => {
+  if (!edicaoServicos || location.hash.includes("configurar")) return;
+  const e = edicaoServicos;
+  edicaoServicos = null;
+  salvarComId("config", "comercial", dadosServicos(e.servicos, e.tabelas, e.hora)).then(() => avisar("Alterações nos serviços salvas ao sair.")).catch(() => avisar("Não deu para salvar os serviços. Volte em Configurar e salve.", "erro"));
+});
+addEventListener("beforeunload", (e) => { if (edicaoServicos) { e.preventDefault(); e.returnValue = ""; } });
+
 export function abaConfigurar() {
   const cfg = configComercial();
   const salvar = async (valores, msg) => { await salvarComId("config", "comercial", valores); avisar(msg); };
@@ -425,9 +469,18 @@ export function abaConfigurar() {
   const reservaEntrada = el("input", { type: "number", min: "0", max: "100", value: cfg.reserva ?? "" });
 
   // Serviços (agrupados por categoria; um preço por tabela/cidade)
-  const servicos = (cfg.servicos?.length ? cfg.servicos : SERVICOS_PADRAO).map((s) => ({ ...s, precos: { ...(s.precos || {}) }, itens: [...(s.itens || [])], variacoes: (s.variacoes || []).map((v) => ({ ...v, precos: { ...(v.precos || {}) } })) }));
-  let hora = cfg.horaReferencia ?? "";
-  let tabelas = [...tabelasPreco()];
+  // Com alterações ainda não salvas, a tela redesenhada (dados mudaram) continua com elas
+  const servicos = edicaoServicos?.servicos || (cfg.servicos?.length ? cfg.servicos : SERVICOS_PADRAO).map((s) => ({ ...s, precos: { ...(s.precos || {}) }, itens: [...(s.itens || [])], variacoes: (s.variacoes || []).map((v) => ({ ...v, precos: { ...(v.precos || {}) } })) }));
+  let hora = edicaoServicos ? edicaoServicos.hora : cfg.horaReferencia ?? "";
+  let tabelas = edicaoServicos ? [...edicaoServicos.tabelas] : [...tabelasPreco()];
+  const avisoNaoSalvo = el("div", { class: "faixa-aviso aviso-nao-salvo", hidden: !edicaoServicos, role: "status" },
+    el("span", {}, "Alterações nos serviços ainda não salvas. Se sair desta tela, elas são salvas sozinhas."),
+    el("button", { class: "mini", onClick: () => salvarServicos() }, "Salvar agora"));
+  const marcarSujo = (e) => {
+    if (e?.target === busca) return;
+    edicaoServicos = { servicos, get tabelas() { return tabelas; }, get hora() { return hora; } };
+    avisoNaoSalvo.hidden = false;
+  };
   const listaServicos = el("div", { class: "lista-config" });
   const busca = el("input", { type: "search", placeholder: "Buscar serviço…", "aria-label": "Buscar serviço", onInput: () => desenharServicos() });
   const precoTexto = (s) => tipoPreco(s) === "sob_orcamento" ? "sob orçamento"
@@ -501,7 +554,11 @@ export function abaConfigurar() {
           el("label", { class: "campo" }, el("span", {}, "Observações internas"), (() => { const a = el("textarea", { rows: 2 }); a.value = s.obsInterna || ""; a.addEventListener("input", () => (s.obsInterna = a.value)); return a; })()))),
       el("button", { class: "perigo-texto", onClick: () => { servicos.splice(i, 1); desenharServicos(); } }, "Remover serviço")));
   desenharServicos();
-  const salvarServicos = () => salvar({ servicos: servicos.filter((s) => s.nome.trim()).map((s) => ({ ...s, precos: Object.fromEntries(Object.entries(s.precos || {}).filter(([, v]) => v != null)) })), tabelas, horaReferencia: Number(hora) || 0 }, "Serviços salvos.");
+  const salvarServicos = async () => {
+    edicaoServicos = null;
+    avisoNaoSalvo.hidden = true;
+    await salvar(dadosServicos(servicos, tabelas, hora), "Serviços salvos.");
+  };
 
   /** Colar a tabela inteira (de um documento ou planilha): atualiza preços dos que já existem e acrescenta os novos. */
   const colarTabela = () => {
@@ -583,7 +640,7 @@ export function abaConfigurar() {
         el("label", { class: "campo metade" }, el("span", {}, "Pedido mínimo avulso (R$)"), pedidoMin),
         el("p", { class: "subtitulo campo" }, "O orçamento só de serviços pontuais abaixo do pedido mínimo mostra um aviso (não impede).")),
       el("button", { onClick: () => salvar({ contratada: hyper, reserva: Number(reservaEntrada.value) || 0, condicoesGerais: condicoesGerais.value.trim(), pedidoMinimo: Number(pedidoMin.value) || 0 }, "Dados salvos.") }, "Salvar")),
-    el("section", { class: "bloco" },
+    el("section", { class: "bloco", onInput: marcarSujo, onChange: marcarSujo, onClick: (e) => { if (e.target.closest("button.perigo-texto, .acoes button.secundario")) marcarSujo(); } },
       el("h2", {}, "Serviços e preços"),
       el("p", { class: "subtitulo" }, "Usados para montar orçamentos e contratos. O preço é só a sugestão: dá para mudar em cada orçamento. Com mais de uma tabela (ex.: uma por cidade), cada orçamento escolhe a sua."),
       el("div", { class: "form-grade" },
@@ -593,6 +650,7 @@ export function abaConfigurar() {
         el("p", { class: "subtitulo campo" }, "Hora de referência: para ver quanto tempo de trabalho cada preço paga (ex.: R$ 30 a R$ 120/h = 15 min). Não é custo nem lucro.")),
       el("div", { class: "acoes-esquerda" }, busca, el("button", { class: "secundario mini", onClick: colarTabela }, "Colar tabela de preços")),
       listaServicos,
+      avisoNaoSalvo,
       el("div", { class: "acoes" },
         el("button", { class: "secundario mini", onClick: () => { servicos.push({ id: `s-${Date.now()}`, nome: "", categoria: "", unidade: "", tipo: "unico", preco: 0, precos: {}, descricao: "", itens: [] }); busca.value = ""; desenharServicos(); listaServicos.querySelector(".grupo-config:last-child details:last-child")?.setAttribute("open", ""); } }, "+ Serviço"),
         el("button", { onClick: salvarServicos }, "Salvar serviços"))),

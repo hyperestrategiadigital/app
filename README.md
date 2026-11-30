@@ -64,7 +64,7 @@ Cada pessoa entra com o próprio Google e pede acesso; o administrador libera em
 
 ## Dados no Firestore
 
-Tudo fica no espaço compartilhado `espacos/hyper/<coleção>` (o antigo `users/{uid}` ficou só no console, sem acesso pelo app): `membros`, `contratos` (mensalidade e vencimento, só financeiro), `pessoal/{uid}` (coisas de cada usuário) e `clientes` (com `escopo` e `servicos`), `marcas`, `campanhas`, `tarefas`, `tarefasArquivo` (concluídas há mais de 90 dias, lidas só quando preciso), `recorrencias`, `financeiro`, `orcamentos`, `contasAds`, `manutencoes`, `config` (docs `equipe` com `pessoas: [{nome, email}]`, `listas`, `manual`, `modelos`, `meta`, `email`, `comercial`), `compromissos`. Datas são texto `AAAA-MM-DD`.
+Tudo fica no espaço compartilhado `espacos/hyper/<coleção>` (o antigo `users/{uid}` ficou só no console, sem acesso pelo app): `membros`, `contratos` (mensalidade e vencimento, só financeiro), `pessoal/{uid}` (coisas de cada usuário) e `clientes` (com `escopo` e `servicos`), `marcas`, `campanhas`, `tarefas`, `tarefasArquivo` (concluídas há mais de 90 dias, lidas só quando preciso), `recorrencias`, `financeiro`, `orcamentos`, `propostas` (links de proposta), `contasAds`, `manutencoes`, `config` (docs `equipe` com `pessoas: [{nome, email}]`, `listas`, `manual`, `modelos`, `meta`, `email`, `comercial`), `compromissos`. Datas são texto `AAAA-MM-DD`.
 
 - Posts são tarefas com `tipo: "Conteúdo"` e os campos `marcaId`, `formato`, `rede`, `dataPublicacao`, `hora`, `statusConteudo`, `objetivo` (reconhecimento, consideracao, conversao, relacionamento), `roteiro`, `copy`, `textoArte`, `campanhaId`, `videoGravado`, `transcricao`, `exemplo`. O `status` do post sai da etapa (`statusDaEtapa`).
 - Tarefas de cobrança têm `lancamentoId` (`mens-<cliente>-<AAAA-MM>`), a receita do mês no Financeiro.
@@ -76,6 +76,7 @@ Tudo fica no espaço compartilhado `espacos/hyper/<coleção>` (o antigo `users/
 ## Recursos de colaboração
 
 - **Comentários e histórico** em cada tarefa/post (`tarefas/{id}/atividade`), com @menção que avisa por e-mail.
+- **Proposta por link** (`proposta.html?t=<token>`, sem login, vale a validade do orçamento, no mínimo 7 dias): o cliente lê a proposta (o mesmo documento do PDF), marca se autoriza o portfólio e aceita ou pede ajuste, uma vez só. A resposta volta para o orçamento (aceita = Aprovado; ajuste = Rascunho) e aparece em Pendências no Hoje, junto dos orçamentos enviados sem retorno há mais de 3 dias ou com a validade vencida (`propostas.js`, coleção `propostas`, só administradores).
 - **Aprovação do cliente por link** (`aprovar.html?t=<token>`, sem login, 60 dias): o cliente aprova ou pede ajuste em cada post; a resposta muda a etapa do post e entra no histórico (`aprovacoes.js`).
 - **Calendário rápido**: arrastar posts entre dias, avançar a etapa no cartão (›) e trocar a etapa na lista.
 - **Carga da equipe** (Tarefas → Carga da equipe) e **modelos de checklist** por formato e tipo (`MODELOS_PADRAO`, editáveis em Ajustes).
