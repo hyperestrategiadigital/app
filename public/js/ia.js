@@ -321,13 +321,4 @@ export async function levarParaIA(texto, ia = iaPreferida()) {
   return copiou;
 }
 
-/** Ajustes pedidos pelos clientes nos posts desta marca (viram sugestões para "o que evitar"). */
-export function ajustesPedidos(clienteId, marcaId = "", dias = 90) {
-  const limite = Date.now() - dias * 86400000;
-  return dados.tarefas.filter((t) => t.tipo === TIPO_CONTEUDO && t.clienteId === clienteId && (t.marcaId || "") === (marcaId || ""))
-    .flatMap((t) => [
-      t.aprovacaoCliente?.decisao === "ajuste" && (t.aprovacaoCliente.em || 0) >= limite ? { post: t, texto: t.aprovacaoCliente.comentario, em: t.aprovacaoCliente.em } : null,
-      t.ajusteCliente ? { post: t, texto: t.ajusteCliente, em: t.atualizadoEm || 0 } : null
-    ]).filter((x) => x && x.texto && x.em >= limite).sort((a, b) => b.em - a.em);
-}
 

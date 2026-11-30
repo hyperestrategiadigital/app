@@ -9,7 +9,7 @@ import { dataPost } from "../exportacao.js";
 import { dentroDaProducao } from "../producao.js";
 import { pode, tarefaVisivel, eu, ehAdmin } from "../permissoes.js";
 import { compromissosEntre } from "../agenda.js";
-import { abrirCompromisso, cartaoCompromisso } from "../compromissos.js";
+import { abrirCompromisso, cartaoCompromisso, meuCompromisso } from "../compromissos.js";
 import { menuSuspenso, novoPost } from "./calendario.js";
 import { contarPendencias, resumoPendencias, abrirPendencias } from "../pendencias.js";
 
@@ -85,7 +85,7 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
     .sort((a, b) => (dataPost(a) + (a.hora || "")).localeCompare(dataPost(b) + (b.hora || "")));
 
   const compromissos = compromissosEntre(hoje, fimSemana)
-    .filter(({ c }) => !soMinhas || !(c.participantes || []).length || c.participantes.includes(eu.nome));
+    .filter(({ c }) => !soMinhas || meuCompromisso(c));
   const mes = hoje.slice(0, 7);
   const aReceber = dados.financeiro.filter((f) => f.tipo === "receita" && f.status !== "pago" && f.vencimento?.startsWith(mes));
   const vencidas = dados.financeiro.filter((f) => f.tipo === "receita" && f.status !== "pago" && f.vencimento && f.vencimento < hoje);

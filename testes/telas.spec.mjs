@@ -862,7 +862,7 @@ test("motor de pedidos: manual, marca, exemplos aprovados, data comemorativa e l
   expect(r.medidor.faltando).toContain("Persona");
 });
 
-test("marca: medidor, aprendizados dos ajustes, sem botões de IA, e manual editável em Ajustes", async ({ page }) => {
+test("marca: medidor, sem o quadro de ajustes dos clientes (ficam no Hoje), sem botões de IA, e manual editável em Ajustes", async ({ page }) => {
   await abrir(page, { extra: { tarefas: {
     aj: { titulo: "Post com ajuste", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", statusConteudo: "producao", status: "andamento", dataPublicacao: dia(3), prazo: dia(2),
       aprovacaoCliente: { decisao: "ajuste", comentario: "Não usar a palavra barato", em: Date.now() }, checklist: [] } } } });
@@ -872,13 +872,13 @@ test("marca: medidor, aprendizados dos ajustes, sem botões de IA, e manual edit
   await expect(page.getByRole("button", { name: /Kit da marca|Sugerir melhoria/ })).toHaveCount(0);
   await expect(page.locator("#marca-estiloVisual, #marca-identidadeVisual")).toHaveCount(0);
   await expect(page.locator("#marca-fontes")).toHaveCount(1);
-  await page.locator(".aprendizados summary").click();
-  await page.locator(".aprendizados").getByRole("button", { name: "Só em Estático" }).click();
-  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/clientes"].loja.diretrizes || "")).toContain("[Estático] Não usar a palavra barato");
-  const soEstatico = await page.evaluate(async () => { const ia = await import("/js/ia.js");
-    return [ia.montarPedido("copy", { clienteId: "loja", post: { titulo: "x", formato: "Estático" } }), ia.montarPedido("carrossel", { clienteId: "loja", post: { titulo: "x", formato: "Carrossel" } })]; });
-  expect(soEstatico[0]).toContain("- Não usar a palavra barato");
-  expect(soEstatico[1]).not.toContain("Não usar a palavra barato");
+  // Os pedidos de ajuste dos clientes não aparecem na marca (ficam em Pendências, no Hoje)
+  await expect(page.locator(".aprendizados")).toHaveCount(0);
+  await expect(page.locator("#conteudo")).not.toContainText("O que os clientes pediram");
+  // Diretriz só de um formato continua valendo só nele
+  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.atualizar("clientes", "loja", { diretrizes: "- [Estático] Não usar a palavra barato" }); });
+  await expect.poll(() => page.evaluate(async () => { const ia = await import("/js/ia.js");
+    return [ia.montarPedido("copy", { clienteId: "loja", post: { titulo: "x", formato: "Estático" } }).includes("Não usar a palavra barato"), ia.montarPedido("carrossel", { clienteId: "loja", post: { titulo: "x", formato: "Carrossel" } }).includes("Não usar a palavra barato")]; })).toEqual([true, false]);
 
   await page.goto("/#/config");
   await expect(page.locator("#conteudo")).not.toContainText("OpenAI");
@@ -1355,4 +1355,31 @@ test("carrossel: criativos na ordem do post (com setas para reordenar) e todos n
   expect(cores).toEqual(["100", "001", "010"]); // vermelho, azul, verde (a ordem arrumada no post)
   await post.getByRole("button", { name: "Próxima imagem" }).click();
   await expect(post.locator(".carrossel-contador")).toHaveText("2/3");
+});
+
+test("compromisso criado por mim aparece no Hoje (Minhas) e o ajuste do cliente some quando o post volta para aprovação", async ({ page }) => {
+  await abrir(page, { extra: {
+    // a conta do teste ("Hyper Estratégia Digital") é a 2ª da equipe: o padrão tem que ser ela, não a 1ª
+    config: { equipe: { pessoas: [{ nome: "Outra Pessoa", email: "outra@x.com" }, { nome: "Hyper Estratégia Digital", email: "hyper@teste.com" }] } },
+    compromissos: {
+      antigo: { titulo: "Reunião de alinhamento", tipo: "Reunião", data: dia(4), hora: "10:00", duracao: 60, participantes: ["Outra Pessoa"], criadoPor: "Admin Teste" },
+      deOutro: { titulo: "Call de outra pessoa", tipo: "Call", data: dia(2), hora: "09:00", duracao: 30, participantes: ["Outra Pessoa"], criadoPor: "Outra Pessoa" } },
+    tarefas: { aj: { titulo: "Post com ajuste", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", statusConteudo: "producao", status: "andamento", dataPublicacao: dia(5), prazo: dia(3), ajusteCliente: "Trocar a foto", checklist: [] } }
+  } });
+  const nome = await page.evaluate(async () => (await import("/js/permissoes.js")).eu.nome);
+  await page.evaluate(async (nome) => { const db = await import("/js/db.js"); await db.atualizar("compromissos", "antigo", { criadoPor: nome }); }, nome);
+  await page.goto("/#/hoje");
+  await page.getByRole("tab", { name: "Minhas" }).click();
+  await expect(page.locator("#conteudo")).toContainText("Reunião de alinhamento"); // criei, mesmo sem estar nos participantes
+  await expect(page.locator("#conteudo")).not.toContainText("Call de outra pessoa"); // "Minhas": só o que é meu
+  // Novo compromisso já vem comigo como participante e guarda quem criou
+  await page.evaluate(async () => { const c = await import("/js/compromissos.js"); c.abrirCompromisso({}); });
+  await page.fill("#f-titulo", "Reunião nova");
+  await page.click(".modal button[type=submit]");
+  await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/compromissos"]).find((c) => c.titulo === "Reunião nova")?.criadoPor)).toBe(nome);
+  const participantes = await page.evaluate(() => Object.values(window.__store["espacos/hyper/compromissos"]).find((c) => c.titulo === "Reunião nova").participantes);
+  expect(participantes).toEqual([nome]);
+  // Post volta para "Em aprovação": o pedido antigo do cliente some
+  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); await c.mudarEtapa(db.porId("tarefas", "aj"), "aprovacao"); });
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].aj.ajusteCliente)).toBe("");
 });
