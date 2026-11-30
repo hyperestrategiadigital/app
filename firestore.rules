@@ -15,6 +15,12 @@ service cloud.firestore {
       function admin() { return dono() || (membro() && get(caminhoMembro()).data.papel == 'admin'); }
       // Pessoa do cliente (papel "cliente"): não é da equipe. Só vê o portal do cliente (regras "Portal do cliente").
       function cliente() { return !dono() && membro() && get(caminhoMembro()).data.get('papel', '') == 'cliente'; }
+      // Cópias assinadas dos contratos: pode acrescentar, nunca mudar nem tirar
+      function assinadosIntactos() {
+        return resource == null || !('assinados' in resource.data)
+          || (request.resource.data.get('assinados', {}).diff(resource.data.assinados).changedKeys().size() == 0
+            && request.resource.data.get('assinados', {}).diff(resource.data.assinados).removedKeys().size() == 0);
+      }
       // O Financeiro (valores, contratos, orçamentos) é só dos administradores
       function pode(area) { return admin() || (membro() && !cliente() && area != 'financeiro' && area in get(caminhoMembro()).data.permissoes); }
       // Equipe da Hyper (dono, administradores e básicos). Clientes ficam de fora de tudo que usa ativo().
@@ -167,7 +173,11 @@ service cloud.firestore {
       }
 
       // Financeiro (valores dos clientes)
-      match /contratos/{id} { allow read, write: if pode('financeiro') && doClienteEstrito(id); }
+      // Contrato assinado fica guardado como foi assinado: as cópias em `assinados` não mudam nem saem
+      match /contratos/{id} {
+        allow read, delete: if pode('financeiro') && doClienteEstrito(id);
+        allow create, update: if pode('financeiro') && doClienteEstrito(id) && assinadosIntactos();
+      }
       match /financeiro/{id} {
         allow read: if pode('financeiro') && podeLerEstrito(resource.data);
         allow delete: if pode('financeiro') && doClienteEstrito(cli(resource.data));

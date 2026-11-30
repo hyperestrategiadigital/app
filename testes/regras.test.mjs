@@ -356,3 +356,15 @@ test("campanhas: a equipe lê; conteúdo e tráfego criam; básico não grava", 
   await assertSucceeds(gravar("trafego", `${E}/campanhas/k3`, { nome: "Y", clienteId: "c1" }));
   await assertFails(ler("pendente", `${E}/campanhas/k1`));
 });
+
+test("contrato assinado: a cópia guardada não muda nem sai; dá para acrescentar outra", async () => {
+  const k = `${E}/contratos/c1`;
+  const a1 = { texto: "Contrato assinado", versao: "2027.1", assinadoEm: "2027-01-10" };
+  await assertSucceeds(setDoc(doc(como("admin"), k), { assinados: { a1 } }, { merge: true }));
+  await assertSucceeds(setDoc(doc(como("admin"), k), { status: "ativo", rascunho: { texto: "outro" } }, { merge: true }));
+  await assertSucceeds(setDoc(doc(como("admin"), k), { assinados: { a1, a2: { ...a1, texto: "Aditivo" } } }, { merge: true }));
+  await assertFails(updateDoc(doc(como("admin"), k), { assinados: { a1: { ...a1, texto: "Mudado" } } }));
+  await assertFails(updateDoc(doc(como("admin"), k), { assinados: { a1 } }));
+  await assertFails(updateDoc(doc(como("admin"), k), { "assinados.a1.texto": "Mudado" }));
+  await assertFails(setDoc(doc(como("financeiro"), k), { status: "gerado" }, { merge: true }));
+});
