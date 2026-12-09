@@ -187,6 +187,23 @@ export function abrirTarefa(tarefa = {}) {
   if (form && producao) form.querySelector(".form-grade").before(el("p", { class: "faixa-info" },
     `Este post faz parte de "${producao.titulo}". `,
     el("button", { type: "button", class: "link", onClick: () => abrirTarefa(producao) }, "Abrir a produção da semana")));
+  // Post: "Enviar para aprovação" no topo (link só deste post; com roteiro e ainda ideia, o cliente aprova o roteiro/tema)
+  if (form && editando && ehConteudo(tarefa) && pode("conteudo") && tarefa.statusConteudo !== "publicado") {
+    const inicial = JSON.stringify(form.lerValores());
+    form.querySelector(".form-grade").before(el("div", { class: "barra-aprovacao" },
+      el("button", { type: "button", class: "destaque", onClick: async () => {
+        const v = form.lerValores();
+        if (!v.clienteId) { avisar("Escolha o cliente primeiro.", "erro"); return; }
+        // Mudou algo no post? Salva antes, para o cliente ver a versão atual
+        if (JSON.stringify(v) !== inicial) await salvarTarefa(tarefa, v);
+        const atual = porId("tarefas", tarefa.id) || { ...tarefa, ...v };
+        fecharModais();
+        gerarLinkAprovacao(atual.clienteId, `post-${atual.id}`, atual.marcaId || "", { lista: [atual], rotulo: `publicação ${atual.titulo ? `“${atual.titulo}”` : ""}${atual.dataPublicacao ? ` de ${fmtData(atual.dataPublicacao, true)}` : ""}`.trim() });
+      } }, "🔗 Enviar para aprovação"),
+      el("span", { class: "subtitulo" }, (tarefa.statusConteudo || "ideia") === "ideia"
+        ? "Ainda é ideia: o cliente aprova o tema e o roteiro. Aprovado, vai para Em produção."
+        : "Sai um link só deste post para o cliente aprovar ou pedir ajuste.")));
+  }
   // Criativos anexados ao post (imagens guardadas no banco)
   if (form) form.querySelector(".acoes").before(secaoCriativos(tarefa));
   // Ajuste pedido pelo cliente no link de aprovação
@@ -385,11 +402,30 @@ function secaoSemana(tarefa) {
     const roteiros = roteirosDaProducao(tarefa);
     const atrasando = tarefa.status === "concluido" ? [] : postsAtrasando(tarefa, hojeISO());
     const feitos = posts.filter((p) => p.produzido).length;
-    const prontosParaAprovar = posts.filter((p) => p.produzido && ["ideia", "producao"].includes(p.statusConteudo || "ideia"));
     const fimSeguinte = addDias(tarefa.semanaInicio, 13);
+    // O que vai no link da semana: posts produzidos + roteiros prontos dos vídeos (o cliente aprova o roteiro antes de gravar)
+    const roteirosParaAprovar = roteiros.filter((p) => p.roteiroPronto && (p.statusConteudo || "ideia") === "ideia");
+    const paraAprovar = [...posts.filter((p) => p.produzido && p.statusConteudo !== "publicado"), ...roteirosParaAprovar];
+    const enviarSemana = async () => {
+      let lista = paraAprovar;
+      if (!lista.length) {
+        const abertos = posts.filter((p) => p.statusConteudo !== "publicado");
+        if (!abertos.length) { avisar("Não há posts para aprovar nesta semana.", "erro"); return; }
+        if (!(await confirmar(`Nenhum post marcado como produzido. Mandar os ${abertos.length} post(s) da semana mesmo assim? Os que ainda são ideia vão para o cliente aprovar o tema.`))) return;
+        lista = abertos;
+      }
+      gerarLinkAprovacao(tarefa.clienteId, tarefa.semanaInicio, undefined, { lista, rotulo: `semana de ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}` });
+    };
     caixa.replaceChildren(...[
       el("h3", { class: "form-secao" }, `Posts da semana · ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}`,
         posts.length ? el("span", { class: "contador" }, `${feitos}/${posts.length} produzidos`) : null),
+      posts.length || roteiros.length ? el("div", { class: "barra-aprovacao" },
+        el("button", { type: "button", class: "destaque", disabled: !pode("conteudo"), onClick: enviarSemana,
+          title: "Gera o link para o cliente aprovar: posts produzidos e roteiros prontos" },
+          `🔗 Enviar semana para aprovação${paraAprovar.length ? ` (${paraAprovar.length})` : ""}`),
+        el("span", { class: "subtitulo" }, paraAprovar.length
+          ? [`${posts.filter((p) => p.produzido && p.statusConteudo !== "publicado").length} post(s) produzido(s)`, roteirosParaAprovar.length ? `${roteirosParaAprovar.length} roteiro(s) pronto(s)` : ""].filter(Boolean).join(" + ")
+          : "Marque o que está produzido (ou o roteiro pronto) para ir no link.")) : null,
       atrasando.length ? el("p", { class: "faixa-alerta" }, `⚠ ${atrasando.length} post(s) publicam em até 2 dias e ainda não foram produzidos.`) : null,
       (() => { const previstos = Math.round(postsPorSemana(porId("clientes", tarefa.clienteId))); return previstos && posts.length < previstos
         ? el("p", { class: "faixa-aviso" }, `O escopo prevê ${previstos} post(s) por semana; esta semana tem ${posts.length}.`) : null; })(),
@@ -402,11 +438,6 @@ function secaoSemana(tarefa) {
         el("p", { class: "subtitulo" }, "Vídeo precisa do roteiro uma semana antes da produção."),
         el("ul", { class: "checklist-producao" }, roteiros.map((p) => linhaPost(p, "roteiroPronto", "Roteiro pronto")))] : null,
       posts.length ? el("div", { class: "acoes-producao" },
-        el("button", { type: "button", class: "secundario mini", disabled: !pode("conteudo"), title: "Os posts produzidos vão para \"Em aprovação\" e sai um link para o cliente", onClick: () => {
-          const lista = prontosParaAprovar.length ? prontosParaAprovar : posts.filter((p) => p.produzido && p.statusConteudo !== "publicado");
-          if (!lista.length) { avisar("Marque os posts produzidos primeiro.", "erro"); return; }
-          gerarLinkAprovacao(tarefa.clienteId, tarefa.semanaInicio, undefined, { lista, rotulo: `semana de ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}` });
-        } }, `➜ Mandar para aprovação${prontosParaAprovar.length ? ` (${prontosParaAprovar.length})` : ""}`),
         el("button", { type: "button", class: "secundario mini", title: "Copia as legendas da semana para colar no agendador", onClick: () => copiarLegendas(posts) }, "📋 Copiar legendas"),
         el("button", { type: "button", class: "secundario mini", title: "Cria posts iguais em outra semana (como ideia)", onClick: () => copiarSemana(tarefa, posts) }, "⧉ Copiar para outra semana")) : null
     ].flat().filter(Boolean));

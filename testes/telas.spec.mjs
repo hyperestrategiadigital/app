@@ -1151,6 +1151,29 @@ test("Hoje: cada dia dos próximos 7 dias abre e fecha", async ({ page }) => {
   await expect(page.locator(".cartao-tarefa", { hasText: "Tarefa depois de amanhã" })).toBeVisible();
 });
 
+test("Enviar para aprovação à vista: no post (link só dele, salva antes) e no topo do calendário", async ({ page }) => {
+  const erros = await abrir(page, { extra: { tarefas: {
+    solto: { titulo: "Post solto", tipo: "Conteúdo", clienteId: "loja", formato: "Vídeo", rede: "Instagram", dataPublicacao: dia(4), prazo: dia(2), statusConteudo: "ideia", status: "a_fazer", roteiro: "Roteiro do vídeo", checklist: [] }
+  } } });
+  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "solto")); });
+  const barra = page.locator(".modal .barra-aprovacao");
+  await expect(barra).toContainText("o cliente aprova o tema e o roteiro");
+  await page.locator(".modal #f-roteiro").fill("Roteiro revisado");
+  await barra.getByRole("button", { name: "🔗 Enviar para aprovação" }).click();
+  await expect(page.locator(".modal").last()).toContainText("Link de aprovação");
+  const link = await page.evaluate(() => Object.entries(window.__store["espacos/hyper/aprovacoes"]).map(([id, a]) => ({ id, ...a }))[0]);
+  expect(link.mes).toBe("post-solto");
+  expect(link.rotulo).toContain("“Post solto”");
+  expect(link.posts.map((p) => [p.id, p.roteiro, p.tema])).toEqual([["solto", "Roteiro revisado", true]]);
+  expect(await page.evaluate(() => window.__store["espacos/hyper/tarefas"].solto.roteiro)).toBe("Roteiro revisado");
+  await page.keyboard.press("Escape");
+  // Calendário: botão à vista; sem cliente filtrado, pergunta o cliente
+  await page.goto("/#/calendario");
+  await page.locator(".tela-acoes").getByRole("button", { name: "🔗 Enviar para aprovação" }).click();
+  await expect(page.locator(".modal").last()).toContainText("Enviar para aprovação");
+  expect(erros).toEqual([]);
+});
+
 test("Produzir semana: roteiros dos vídeos da semana seguinte, alerta, aprovação e copiar semana", async ({ page }) => {
   const erros = await abrir(page, { extra: { tarefas: {
     prod: { titulo: "Produzir semana — Loja Exemplo", tipo: "Produção", clienteId: "loja", prazo: dia(0), status: "a_fazer", semanaInicio: dia(2), rotina: "producao", checklist: [] },
@@ -1170,9 +1193,13 @@ test("Produzir semana: roteiros dos vídeos da semana seguinte, alerta, aprovaç
   // Produzido → mandar a semana para aprovação (link da semana)
   await page.locator(".checklist-producao li", { hasText: "Post da semana A" }).locator("input").check();
   await expect(page.locator(".aviso")).toContainText("Mandar para aprovação");
-  await page.getByRole("button", { name: /Mandar para aprovação \(1\)/ }).click();
+  // O botão fica no topo da semana e leva os produzidos + os roteiros prontos
+  await expect(page.locator(".semana-producao .barra-aprovacao")).toContainText("1 post(s) produzido(s) + 1 roteiro(s) pronto(s)");
+  await page.getByRole("button", { name: /Enviar semana para aprovação \(2\)/ }).click();
   await expect(page.locator(".modal").last()).toContainText("Link de aprovação");
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pA.statusConteudo)).toBe("aprovacao");
+  const noLink = await page.evaluate(() => Object.values(window.__store["espacos/hyper/aprovacoes"])[0].posts.map((p) => [p.id, p.tema]));
+  expect(noLink).toEqual([["pA", false], ["vid", true]]);
   expect(await page.evaluate(() => typeof window.__store["espacos/hyper/tarefas"].pA.aprovacaoDesde)).toBe("number");
   expect(await page.evaluate(() => Object.values(window.__store["espacos/hyper/aprovacoes"] || {})[0]?.rotulo)).toContain("semana de");
   await page.keyboard.press("Escape");
