@@ -1120,3 +1120,7 @@ button.numero:hover, button.numero:focus-visible { background: var(--cor-superfi
 .excluir-pendencia { color: var(--cor-texto-suave); }
 .excluir-pendencia:hover { color: var(--cor-alerta); }
 .lista-pedidos li.com-acao { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* "Enviar para aprovação" à vista (post e Produzir semana) */
+.barra-aprovacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 4px 0 12px; border-radius: var(--raio-pequeno); background: var(--hyper-gelo); }
+.barra-aprovacao .subtitulo { margin: 0; }

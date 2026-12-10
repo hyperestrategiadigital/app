@@ -144,7 +144,7 @@ export function topoTarefas(estado, renderizar, { calendario = false } = {}) {
   ], "destaque");
   const acoesMes = pode("conteudo") ? menuSuspenso("Ações do mês", [
     ["☷ Planejar mês", () => acaoCliente((c, m) => (location.hash = planejamento.linkPlano(c, m)), "Planejar mês")],
-    ["🔗 Link de aprovação", () => acaoCliente((c, m) => gerarLinkAprovacao(c, m, marcaDe(c)), "Link de aprovação")],
+    ["🔗 Enviar mês para aprovação", () => acaoCliente((c, m) => gerarLinkAprovacao(c, m, marcaDe(c)), "Enviar para aprovação")],
     ["⬇ PDF do mês", () => acaoCliente((c, m) => exportarPDF(c, m, marcaDe(c)), "Exportar PDF")]
   ]) : null;
 
@@ -186,7 +186,10 @@ export function topoTarefas(estado, renderizar, { calendario = false } = {}) {
       onClick: () => { tirar(); renderizar(); } }, texto, el("span", { "aria-hidden": "true" }, " ✕"))));
 
   return [
-    cabecalho("Tarefas", atrasadas ? `${atrasadas} atrasada(s)` : "Tudo em dia", acoesMes, novo),
+    // Aprovação à vista (não só dentro de "Ações do mês"): pede o cliente quando nenhum está filtrado
+    cabecalho("Tarefas", atrasadas ? `${atrasadas} atrasada(s)` : "Tudo em dia",
+      pode("conteudo") ? el("button", { class: "secundario", title: "Link para o cliente aprovar os posts do mês", onClick: () => acaoCliente((c, m) => gerarLinkAprovacao(c, m, marcaDe(c)), "Enviar para aprovação") }, "🔗 Enviar para aprovação") : null,
+      acoesMes, novo),
     el("div", { class: "barra-visoes" }, visoesTarefas(estado, renderizar), navegador),
     filtros, painel
   ];
