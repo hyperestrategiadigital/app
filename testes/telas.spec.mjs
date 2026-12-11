@@ -1507,13 +1507,33 @@ test("tráfego: sem aviso no Hoje (Beta), atraso no cartão e números da Meta n
   await page.addInitScript(() => sessionStorage.setItem("hyper-meta", JSON.stringify({ token: "t", nome: "Teste", expira: Date.now() + 3600000 })));
   await abrir(page, { extra: {
     config: { meta: { appId: "123" } },
-    contasAds: { c1: { clienteId: "loja", plataforma: "Meta Ads", idConta: "act_123", ativo: true } }
+    contasAds: { c1: { clienteId: "loja", plataforma: "Meta Ads", idConta: "act_123", ativo: true, metaCusto: 30, nicho: "joalheria", concorrentes: "Joias Exemplo\n@ourofino" } },
+    manutencoes: { m0: { clienteId: "loja", plataforma: "Meta Ads", data: dia(-20), acoes: "Troquei o criativo da campanha de conversas", resultados: "10 conversas" } }
   } });
   // depois do abrir: a rota da Meta fica por cima das rotas dos mocks
   const pedidos = [];
+  const inicioMes = new Date().toISOString().slice(0, 7) + "-01";
+  await page.route("https://exemplo.invalid/**", (route) => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") }));
   await page.route("https://graph.facebook.com/**", (route) => {
     const url = new URL(route.request().url());
     const campo = url.searchParams.get("fields");
+    const nivel = url.searchParams.get("level");
+    const conv = (n) => [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: String(n) }];
+    // Criativos (miniatura e texto)
+    if (url.searchParams.get("ids")) return route.fulfill({ json: {
+      ad1: { creative: { thumbnail_url: "https://exemplo.invalid/a.jpg", object_type: "VIDEO", body: "Venda seu ouro hoje" } },
+      ad2: { creative: { object_type: "PHOTO", body: "Avaliação grátis" } }, ad3: { creative: { object_type: "PHOTO" } } } });
+    // Por campanha / por anúncio: período atual x anterior
+    if (nivel === "campaign" || nivel === "ad") {
+      const atual = JSON.parse(url.searchParams.get("time_range")).until >= inicioMes;
+      const linhas = nivel === "campaign"
+        ? [{ campaign_id: "k1", campaign_name: "Conversas WhatsApp", spend: atual ? "600" : "500", impressions: "20000", reach: "8000", inline_link_clicks: "400", frequency: "2.5", actions: conv(atual ? 30 : 20) },
+           { campaign_id: "k2", campaign_name: "Reconhecimento", spend: "400", impressions: "10000", reach: "5000", inline_link_clicks: "100", frequency: "2", actions: conv(atual ? 5 : 5) }]
+        : [{ ad_id: "ad1", ad_name: "Vídeo depoimento", campaign_name: "Conversas WhatsApp", spend: "500", impressions: "15000", reach: "5000", inline_link_clicks: "300", frequency: "3", actions: conv(28) },
+           { ad_id: "ad2", ad_name: "Foto balcão", campaign_name: "Reconhecimento", spend: "300", impressions: "8000", reach: "1500", inline_link_clicks: "80", frequency: "5.3", actions: conv(5) },
+           { ad_id: "ad3", ad_name: "Carrossel antigo", campaign_name: "Conversas WhatsApp", spend: "200", impressions: "7000", reach: "4000", inline_link_clicks: "20", frequency: "1.7", actions: [] }];
+      return route.fulfill({ json: { data: linhas } });
+    }
     pedidos.push(campo);
     const valores = { spend: "1000.00", reach: "12000", impressions: "30000", clicks: "800",
       actions: [{ action_type: "lead", value: "50" }, { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "20" }] };
@@ -1524,16 +1544,58 @@ test("tráfego: sem aviso no Hoje (Beta), atraso no cartão e números da Meta n
   await expect(page.locator(".faixa-alerta", { hasText: "tráfego" })).toHaveCount(0); // aviso desligado enquanto o Tráfego está em Beta
 
   await page.goto("/#/trafego");
-  await expect(page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".ultima-manutencao.alerta")).toHaveText("Nenhuma manutenção registrada");
+  await expect(page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".ultima-manutencao.alerta")).toHaveText("Última manutenção: " + dia(-20).slice(8, 10) + "/" + dia(-20).slice(5, 7) + " (20 dia(s))");
   const numeros = page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".numeros-anuncios");
   await expect(numeros).toContainText("R$ 1.000,00");
   await expect(numeros.locator(".numero-anuncio", { hasText: "Custo por lead" })).toContainText("R$ 20,00");
   await expect(numeros.locator(".numero-anuncio", { hasText: "Custo por conversa" })).toContainText("R$ 50,00");
   expect(new Set(pedidos)).toEqual(new Set(["spend", "reach", "impressions", "clicks", "actions"]));
 
+  // Meta de custo da conta: conversa a R$ 50 > meta de R$ 30 → vermelho
+  await expect(numeros.locator(".numero-anuncio.alerta", { hasText: "Custo por conversa" })).toHaveCount(1);
+
+  // Registrar manutenção: números da Meta já preenchidos, com a fotografia por campanha
+  await page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).getByRole("button", { name: "Registrar manutenção" }).click();
+  await expect(page.locator(".modal .faixa-info")).toContainText("Números da Meta de");
+  await expect(page.locator("#f-investimento")).toHaveValue("1000");
+  await expect(page.locator("#f-resultados")).toHaveValue(/35 conversas · R\$\s28,57 por conversa · CTR 1,67%/);
+  await page.fill("#f-acoes", "Pausei o carrossel antigo");
+  await page.locator(".modal button[type=submit]").click();
+  await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/manutencoes"]).find((m) => m.acoes === "Pausei o carrossel antigo")?.numeros?.campanhas?.length)).toBe(2);
+
   await page.goto("/#/relatorios/loja");
   await expect(page.locator("#conteudo h2", { hasText: "Anúncios da Meta" })).toHaveCount(1);
-  await expect(page.locator(".numeros-anuncios")).toContainText("Leads");
+  await expect(page.locator(".numeros-anuncios").first()).toContainText("Leads");
+  // Campanhas e criativos: tabela com comparação, criativos com miniatura e selos
+  const analise = page.locator(".analise-trafego");
+  await expect(analise.locator(".tabela-campanhas tbody tr")).toHaveCount(2);
+  await expect(analise.locator(".tabela-campanhas tbody tr").first()).toContainText("Conversas WhatsApp");
+  await expect(analise.locator(".tabela-campanhas tbody tr").first()).toContainText("↑ 50%"); // 20 → 30 conversas
+  await expect(analise.locator(".cartao-criativo")).toHaveCount(3);
+  await expect(analise.locator(".cartao-criativo").first()).toContainText("Vídeo depoimento");
+  await expect(analise.locator(".cartao-criativo").first().locator("img")).toHaveAttribute("src", "https://exemplo.invalid/a.jpg");
+  await expect(analise.locator(".cartao-criativo", { hasText: "Vídeo depoimento" })).toContainText("🏆 Melhor custo");
+  await expect(analise.locator(".cartao-criativo", { hasText: "Carrossel antigo" })).toContainText("💸 Gastou sem resultado");
+  await expect(analise.locator(".cartao-criativo", { hasText: "Foto balcão" })).toContainText("😴 Cansando");
+  // Anúncios do nicho: links da Biblioteca de Anúncios
+  await analise.locator(".menu-nicho summary").click();
+  await expect(analise.locator(".menu-nicho a", { hasText: "Concorrente: ourofino" })).toHaveAttribute("href", /ads\/library.*q=ourofino/);
+  // ✨ Analisar com IA: o pedido leva campanhas, criativos e histórico; a resposta vira um registro de manutenção
+  await analise.getByRole("button", { name: "✨ Analisar com IA" }).click();
+  const janela = page.locator(".modal").last();
+  await janela.locator("details summary", { hasText: "Ver o pedido" }).click();
+  await expect(janela.locator(".pedido-ia")).toContainText("gestor de tráfego pago sênior");
+  const pedido = await janela.locator(".pedido-ia").textContent();
+  expect(pedido).toContain("Conversas WhatsApp");
+  expect(pedido).toContain("Vídeo depoimento");
+  expect(pedido).toContain("Troquei o criativo da campanha de conversas");
+  expect(pedido).toContain("Meta de custo por conversa: R$ 30,00");
+  await janela.locator("#ia-resposta").fill("[DIAGNÓSTICO]\nMelhorou.\n[TESTES]\nTestar 2 vídeos novos de depoimento.\n[ALERTAS]\nPausar o carrossel.");
+  await janela.getByRole("button", { name: "Guardar no registro de manutenção" }).click();
+  await expect(page.locator("#f-analise")).toHaveValue(/DIAGNÓSTICO\nMelhorou\./);
+  await expect(page.locator("#f-proximosPassos")).toHaveValue("Testar 2 vídeos novos de depoimento.");
+  await page.locator(".modal button[type=submit]").click();
+  await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/manutencoes"]).find((m) => m.analise)?.numeros?.anuncios?.length)).toBe(3);
 });
 
 test("excluir um post pelo Produzir semana tira do card e do calendário, mesmo excluído antes com o mesmo id", async ({ page }) => {

@@ -194,3 +194,94 @@ export function somarAnuncios(lista) {
     { investido: 0, alcance: 0, impressoes: 0, cliques: 0, leads: 0, conversas: 0 });
   return { ...t, custoLead: t.leads ? t.investido / t.leads : null, custoConversa: t.conversas ? t.investido / t.conversas : null };
 }
+
+/* ---------------- Por campanha e por anúncio (criativo) ---------------- */
+
+const TIPOS_COMPRA = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"];
+/** O que conta como "resultado" de cada linha. */
+export const RESULTADOS = [
+  ["auto", "Automático (conversas, leads, compras ou cliques)"],
+  ["conversas", "Conversas no WhatsApp/Direct"],
+  ["leads", "Leads (cadastros)"],
+  ["compras", "Compras"],
+  ["cliques", "Cliques no link"]
+];
+export const NOME_RESULTADO = { conversas: ["conversa", "conversas"], leads: ["lead", "leads"], compras: ["compra", "compras"], cliques: ["clique", "cliques"] };
+
+/** Números de uma linha da Meta (campanha ou anúncio), já com as contas feitas. */
+function numerosDaLinha(l) {
+  const acoes = l.actions || [];
+  const acao = (tipo) => Number(acoes.find((a) => a.action_type === tipo)?.value || 0);
+  const primeiro = (tipos) => { for (const t of tipos) { const v = acao(t); if (v) return v; } return 0; };
+  const investido = Number(l.spend || 0), impressoes = Number(l.impressions || 0), alcance = Number(l.reach || 0);
+  const cliques = Number(l.inline_link_clicks || 0) || acao("link_click");
+  return {
+    investido, impressoes, alcance, cliques,
+    frequencia: Number(l.frequency || 0) || (alcance ? impressoes / alcance : 0),
+    ctr: impressoes ? (cliques / impressoes) * 100 : 0,
+    cpm: impressoes ? (investido / impressoes) * 1000 : 0,
+    conversas: acao(TIPO_CONVERSA), leads: primeiro(TIPOS_LEAD), compras: primeiro(TIPOS_COMPRA)
+  };
+}
+
+/** Escolhe o resultado principal: o da conta ou, no automático, o primeiro que tiver números (conversas → leads → compras → cliques). */
+export function resultadoPrincipal(linhas, preferido = "auto") {
+  if (preferido && preferido !== "auto") return preferido;
+  const soma = (k) => linhas.reduce((s, x) => s + (x[k] || 0), 0);
+  return ["conversas", "leads", "compras"].find((k) => soma(k) > 0) || "cliques";
+}
+
+/** Completa as linhas com resultado e custo por resultado. */
+export function comResultado(linhas, tipo) {
+  return linhas.map((x) => ({ ...x, resultados: x[tipo] || 0, custo: x[tipo] ? x.investido / x[tipo] : null }));
+}
+
+const cacheNivel = new Map();
+/**
+ * Linhas de uma conta por campanha ("campaign") ou por anúncio ("ad") no período. Anúncios vêm com a miniatura e o texto
+ * do criativo. Se a Meta recusar algum campo (aposentado), pede de novo só com o básico.
+ */
+export async function anunciosPor(idConta, nivel, de, ate) {
+  const id = String(idConta || "").replace(/\D/g, "");
+  if (!id) throw new Error("Conta de anúncio sem ID. Preencha o ID (act_…) na conta, em Tráfego pago.");
+  const chave = `${id}|${nivel}|${de}|${ate}`;
+  if (!cacheNivel.has(chave)) {
+    const nomes = nivel === "ad" ? ["ad_id", "ad_name", "adset_name", "campaign_name"] : ["campaign_id", "campaign_name"];
+    const pedir = (metricas) => chamar(`act_${id}/insights`, { level: nivel, fields: [...nomes, ...metricas].join(","), limit: 300, time_range: JSON.stringify({ since: de, until: ate }) });
+    const pedido = (async () => {
+      let r;
+      try { r = await pedir(["spend", "reach", "impressions", "inline_link_clicks", "frequency", "actions"]); }
+      catch (e) { if (e.codigo === 190 || e.codigo === 200 || e.codigo === 10) throw e; r = await pedir(["spend", "impressions", "actions"]); }
+      const linhas = (r.data || []).map((l) => ({
+        id: l.ad_id || l.campaign_id || "", nome: l.ad_name || l.campaign_name || "(sem nome)", campanha: l.campaign_name || "", conjunto: l.adset_name || "",
+        ...numerosDaLinha(l)
+      }));
+      if (nivel === "ad" && linhas.length) {
+        // Miniatura, tipo (vídeo/imagem) e texto do criativo, em lotes de 50
+        for (let i = 0; i < linhas.length; i += 50) {
+          const lote = linhas.slice(i, i + 50);
+          try {
+            const info = await chamar("", { ids: lote.map((x) => x.id).join(","), fields: "creative{thumbnail_url,object_type,body,title}" });
+            for (const x of lote) {
+              const c = info[x.id]?.creative || {};
+              Object.assign(x, { miniatura: c.thumbnail_url || "", tipoMidia: /VIDEO/i.test(c.object_type || "") ? "Vídeo" : c.object_type ? "Imagem" : "", texto: c.body || c.title || "" });
+            }
+          } catch (e) { if (e.codigo === 190) throw e; }
+        }
+      }
+      return linhas;
+    })();
+    cacheNivel.set(chave, pedido.catch((e) => { cacheNivel.delete(chave); throw e; }));
+  }
+  return cacheNivel.get(chave);
+}
+
+/** Período anterior de mesmo tamanho (para comparar). */
+export function periodoAnterior(de, ate) {
+  const d = (s) => new Date(`${s}T12:00:00`);
+  const dias = Math.round((d(ate) - d(de)) / 86400000) + 1;
+  const fim = new Date(d(de)); fim.setDate(fim.getDate() - 1);
+  const ini = new Date(fim); ini.setDate(ini.getDate() - dias + 1);
+  const iso = (x) => x.toISOString().slice(0, 10);
+  return [iso(ini), iso(fim)];
+}

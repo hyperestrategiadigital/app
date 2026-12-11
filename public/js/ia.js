@@ -276,6 +276,83 @@ export function montarPedido(tipo, ctx = {}) {
   ].filter((l) => l !== null && l !== undefined).join("\n");
 }
 
+/* ---------------- Análise de tráfego pago (gestor de tráfego) ---------------- */
+
+const reais = (n) => (n == null ? "—" : `R$ ${Number(n).toFixed(2).replace(".", ",")}`);
+const pct = (n) => `${Number(n || 0).toFixed(2).replace(".", ",")}%`;
+const num = (n) => Number(n || 0).toLocaleString("pt-BR");
+const variacao = (a, b) => (b ? `${a >= b ? "+" : ""}${Math.round(((a - b) / b) * 100)}%` : "sem base");
+
+/**
+ * Pedido para a IA analisar o tráfego pago de um cliente como um gestor de tráfego sênior.
+ * ctx: { clienteId, de, ate, anterior: [de, ate], tipo (resultado principal), nomeResultado: [singular, plural],
+ *   contas: [{ objetivo, verbaMensal, metaCusto, nicho, concorrentes, observacoes }], totais, totaisAnt,
+ *   campanhas, anuncios (linhas com resultados/custo; `anterior` = linha do período anterior), manutencoes }
+ * Resposta em blocos: [DIAGNOSTICO] [FUNCIONOU] [NAO FUNCIONOU] [TENDENCIAS] [CRIATIVOS] [TESTES] [ALERTAS].
+ */
+export function pedidoTrafego(ctx) {
+  const marca = identidade(ctx.clienteId) || {};
+  const conta = ctx.contas?.[0] || {};
+  const [um, varios] = ctx.nomeResultado || ["resultado", "resultados"];
+  const t = ctx.totais || {}, a = ctx.totaisAnt || {};
+  const linha = (x) => {
+    const ant = x.anterior;
+    return `- ${x.nome}${x.campanha && x.campanha !== x.nome ? ` (campanha: ${x.campanha})` : ""}${x.tipoMidia ? ` · ${x.tipoMidia}` : ""}: investido ${reais(x.investido)}, ${num(x.resultados)} ${varios}, custo por ${um} ${reais(x.custo)}, CTR ${pct(x.ctr)}, CPM ${reais(x.cpm)}, frequência ${Number(x.frequencia || 0).toFixed(1).replace(".", ",")}` +
+      (ant ? ` | período anterior: ${reais(ant.investido)}, ${num(ant.resultados)} ${varios}, custo ${reais(ant.custo)}, CTR ${pct(ant.ctr)}` : " | sem dados no período anterior") +
+      (x.texto ? `\n  Texto do anúncio: "${corta(x.texto.replace(/\s+/g, " "), 220)}"` : "");
+  };
+  const historico = (ctx.manutencoes || []).slice(0, 10).map((m) => `- ${m.data}: ${[m.acoes && `fez: ${corta(m.acoes, 300)}`, m.resultados && `números: ${m.resultados}`, m.proximosPassos && `próximos passos: ${corta(m.proximosPassos, 200)}`].filter(Boolean).join(" · ")}`);
+  return [
+    "Você é um gestor de tráfego pago sênior, especialista em Meta Ads (Facebook e Instagram) para negócios no Brasil. Analise os dados abaixo com olhar crítico e prático, como quem cuida dessa conta todo dia.",
+    "",
+    "## Cliente",
+    `- Nome: ${marca.nome || ""}`,
+    conta.nicho || marca.sobre ? `- Nicho / negócio: ${[conta.nicho, corta(marca.sobre || "", 400)].filter(Boolean).join(" — ")}` : null,
+    marca.publico ? `- Público: ${corta(marca.publico, 300)}` : null,
+    conta.objetivo ? `- Objetivo dos anúncios: ${conta.objetivo}` : null,
+    `- Resultado que conta: ${varios}`,
+    conta.verbaMensal ? `- Verba mensal: ${reais(conta.verbaMensal)}` : null,
+    conta.metaCusto ? `- Meta de custo por ${um}: ${reais(conta.metaCusto)}` : `- Meta de custo por ${um}: não definida (sugira uma, com base no nicho)`,
+    conta.concorrentes ? `- Concorrentes / referências: ${String(conta.concorrentes).split("\n").map((x) => x.trim()).filter(Boolean).join(", ")}` : null,
+    conta.observacoes ? `- Observações da conta: ${corta(conta.observacoes, 400)}` : null,
+    "",
+    `## Período analisado: ${ctx.de} a ${ctx.ate} (comparado com ${ctx.anterior?.[0]} a ${ctx.anterior?.[1]})`,
+    `- Investido: ${reais(t.investido)} (${variacao(t.investido, a.investido)})`,
+    `- ${varios[0].toUpperCase() + varios.slice(1)}: ${num(t.resultados)} (${variacao(t.resultados, a.resultados)})`,
+    `- Custo por ${um}: ${reais(t.custo)} (antes ${reais(a.custo)})`,
+    `- Impressões: ${num(t.impressoes)} · Cliques no link: ${num(t.cliques)} · CTR: ${pct(t.ctr)} (antes ${pct(a.ctr)}) · CPM: ${reais(t.cpm)} (antes ${reais(a.cpm)})`,
+    "",
+    "## Campanhas",
+    ...(ctx.campanhas?.length ? ctx.campanhas.map(linha) : ["- Sem campanhas com investimento no período."]),
+    "",
+    "## Anúncios (criativos)",
+    ...(ctx.anuncios?.length ? ctx.anuncios.slice(0, 25).map(linha) : ["- Sem anúncios com investimento no período."]),
+    "",
+    "## Histórico de manutenções (o que a equipe mudou e quando)",
+    ...(historico.length ? historico : ["- Nenhuma manutenção registrada ainda."]),
+    "",
+    "## O que eu preciso",
+    "1. Diagnóstico curto: a conta está melhor ou pior que no período anterior, e por quê (com números).",
+    "2. O que funcionou e o que não funcionou: campanhas e criativos, citando os números. Considere frequência alta com CTR caindo como sinal de criativo cansado.",
+    "3. Relacione as mudanças do histórico com o que aconteceu depois, com cautela (correlação não é causa; diga quando os dados são poucos).",
+    "4. Tendências do nicho: pesquise na web (Biblioteca de Anúncios da Meta, concorrentes, formatos e ganchos em alta no Brasil agora). Cite o que encontrou. Se não puder pesquisar, diga isso e não invente.",
+    "5. Ideias de criativos: 3 ideias concretas para este cliente (formato, gancho dos 3 primeiros segundos, mensagem e chamada).",
+    "6. Plano de testes para a próxima semana: 2 ou 3 testes, cada um com hipótese, o que mudar, o que manter igual, métrica de sucesso, duração e verba.",
+    "7. Alertas: o que pausar já, gastos sem resultado, problemas de rastreamento ou de oferta.",
+    "",
+    "## Como responder",
+    "Português do Brasil, direto, sem enrolação. Use só os blocos abaixo, cada um começando pelo marcador entre colchetes numa linha sozinha:",
+    "[DIAGNOSTICO]", "[FUNCIONOU]", "[NAO FUNCIONOU]", "[TENDENCIAS]", "[CRIATIVOS]", "[TESTES]", "[ALERTAS]"
+  ].filter((l) => l !== null && l !== undefined).join("\n");
+}
+
+/** Texto da análise (para guardar na manutenção) e os testes sugeridos (próximos passos). */
+export function camposDaAnalise(r, bruto = "") {
+  const ordem = [["DIAGNOSTICO", "Diagnóstico"], ["FUNCIONOU", "O que funcionou"], ["NAO FUNCIONOU", "O que não funcionou"], ["TENDENCIAS", "Tendências do nicho"], ["CRIATIVOS", "Ideias de criativos"], ["TESTES", "Testes da próxima semana"], ["ALERTAS", "Alertas"]];
+  const analise = ordem.filter(([k]) => r[k]).map(([k, rot]) => `${rot.toUpperCase()}\n${r[k]}`).join("\n\n");
+  return { analise: analise || String(bruto).trim(), testes: r.TESTES || "" };
+}
+
 /* ---------------- Resposta colada de volta ---------------- */
 
 const normalizarMarcador = (m) => m.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
