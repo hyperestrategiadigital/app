@@ -1124,3 +1124,29 @@ button.numero:hover, button.numero:focus-visible { background: var(--cor-superfi
 /* "Enviar para aprovação" à vista (post e Produzir semana) */
 .barra-aprovacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 4px 0 12px; border-radius: var(--raio-pequeno); background: var(--hyper-gelo); }
 .barra-aprovacao .subtitulo { margin: 0; }
+
+/* Tráfego: campanhas e criativos (Relatórios) */
+.analise-trafego .com-acao { flex-wrap: wrap; gap: 8px; }
+.analise-trafego h3 { margin: 18px 0 8px; }
+.variacao { font-size: 12px; font-weight: 600; color: var(--cor-texto-suave); white-space: nowrap; }
+.variacao.sobe { color: var(--cor-ok); }
+.variacao.desce { color: var(--cor-alerta); }
+.numero-anuncio.ok strong, .tabela-campanhas td.ok, .criativo-numeros .ok b { color: var(--cor-ok); }
+.numero-anuncio.alerta strong, .tabela-campanhas td.alerta, .criativo-numeros .alerta b { color: var(--cor-alerta); }
+.tabela-rolavel { overflow-x: auto; }
+.tabela-campanhas td, .tabela-campanhas th { white-space: nowrap; }
+.tabela-campanhas td:first-child { white-space: normal; min-width: 200px; }
+.grade-criativos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.cartao-criativo { border: 1px solid var(--hyper-gelo); border-radius: var(--raio-pequeno); overflow: hidden; background: var(--cor-superficie); display: flex; flex-direction: column; }
+.cartao-criativo img, .cartao-criativo .sem-miniatura { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--cor-fundo); display: flex; align-items: center; justify-content: center; color: var(--cor-texto-suave); }
+.criativo-info { padding: 10px; display: grid; gap: 6px; }
+.criativo-info > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.criativo-numeros { display: grid; gap: 2px; font-size: 13px; }
+.selos-criativo { display: flex; flex-wrap: wrap; gap: 4px; }
+.selo-ok { background: var(--cor-ok); color: var(--cor-superficie); }
+.selo-alerta { background: var(--cor-alerta); color: var(--cor-superficie); }
+.selo-atencao { background: var(--hyper-amarelo, var(--cor-fundo)); }
+.menu-nicho { position: relative; }
+.menu-nicho > summary { list-style: none; cursor: pointer; }
+.menu-nicho > summary::-webkit-details-marker { display: none; }
+.menu-nicho-lista { position: absolute; z-index: 10; right: 0; top: calc(100% + 4px); min-width: 260px; background: var(--cor-superficie); border: 1px solid var(--hyper-gelo); border-radius: var(--raio-pequeno); box-shadow: var(--sombra); padding: 8px; display: grid; gap: 6px; }

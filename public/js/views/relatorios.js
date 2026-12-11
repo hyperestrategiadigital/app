@@ -6,7 +6,8 @@ import { cabecalho, abas, corCliente } from "./componentes.js";
 import { pode } from "../permissoes.js";
 import { abaResultados } from "./resultados.js";
 import { GRUPO } from "./marca.js";
-import { numerosAnuncios } from "./trafego.js";
+import { numerosAnuncios, abrirManutencao } from "./trafego.js";
+import { blocoAnalise } from "./analiseTrafego.js";
 import { TIPO_CONTEUDO } from "../constantes.js";
 import { dataPost } from "../exportacao.js";
 import { compromissosEntre } from "../agenda.js";
@@ -92,6 +93,8 @@ export function render({ params, estado, renderizar }) {
       const nums = numerosAnuncios(dados.contasAds.filter((x) => x.clienteId === cliente.id), de, ate, renderizar);
       return nums ? el("section", { class: "bloco" }, el("h2", {}, `Anúncios da Meta · ${cliente.nome}`), nums) : null;
     })() : null,
+    // Por campanha e por criativo, com comparação, selos, "✨ Analisar com IA" e anúncios do nicho
+    cliente && tp ? blocoAnalise(cliente, de, ate, renderizar, abrirManutencao) : null,
     cliente ? blocoResultados(cliente, (estado.resultados ??= {})[cliente.id] ??= {}, renderizar) : null,
 
     el("div", { class: "colunas-hoje" },
