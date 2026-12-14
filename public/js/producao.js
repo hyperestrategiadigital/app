@@ -18,28 +18,43 @@ function producoes() {
 const dataDoPost = (t) => t.dataPublicacao || t.prazo || "";
 /** Post que fica solto nas tarefas, fora da produção da semana. */
 export const ehAvulso = (t) => !!(t.extra || t.sugeridoPeloCliente);
+/**
+ * Semanas (segundas-feiras) que a produção cobre: a dela e as que foram juntadas (`semanasJuntas`),
+ * ex.: antes das férias, produzir três semanas num card só.
+ */
+export const semanasDaProducao = (producao) => [...new Set([producao.semanaInicio, ...(producao.semanasJuntas || [])])].filter(Boolean).sort();
+const naSemana = (d, semana) => d >= semana && d <= addDias(semana, 6);
 const cobre = (producao, t) => {
   const d = dataDoPost(t);
-  return !!d && (!producao.clienteId || producao.clienteId === t.clienteId) && d >= producao.semanaInicio && d <= addDias(producao.semanaInicio, 6);
+  return !!d && (!producao.clienteId || producao.clienteId === t.clienteId) && semanasDaProducao(producao).some((s) => naSemana(d, s));
 };
 
-/** A tarefa "Produzir semana" que inclui este post, ou null. */
+/** A tarefa "Produzir semana" que inclui este post, ou null. Se outra produção juntou a semana, é ela que vale. */
 export function producaoDoPost(t) {
   if (t?.tipo !== TIPO_CONTEUDO || ehAvulso(t)) return null;
-  return producoes().find((p) => cobre(p, t)) || null;
+  const candidatas = producoes().filter((p) => cobre(p, t));
+  return candidatas.find((p) => (p.semanasJuntas || []).some((s) => naSemana(dataDoPost(t), s))) || candidatas[0] || null;
 }
+
+/** A produção do cliente que juntou esta semana (para a rotina não criar o "Produzir semana" dela de novo). */
+export const producaoQueJuntou = (clienteId, semana) =>
+  producoes().find((p) => (p.clienteId || "") === (clienteId || "") && (p.semanasJuntas || []).includes(semana)) || null;
 /** Post que está dentro de um "Produzir semana" (não aparece solto nas listas de tarefas). */
 export const dentroDaProducao = (t) => !!producaoDoPost(t);
 
-/** Posts da semana de uma tarefa "Produzir semana", por data. */
+/** Posts da semana de uma tarefa "Produzir semana" (e das semanas juntadas), por data. */
 export function postsDaProducao(producao) {
-  return dados.tarefas.filter((t) => t.tipo === TIPO_CONTEUDO && !ehAvulso(t) && cobre(producao, t))
+  return dados.tarefas.filter((t) => t.tipo === TIPO_CONTEUDO && !ehAvulso(t) && cobre(producao, t) && producaoDoPost(t)?.id === producao.id)
     .sort((a, b) => (dataDoPost(a) + (a.hora || "")).localeCompare(dataDoPost(b) + (b.hora || "")));
 }
 
-/** Vídeos da semana SEGUINTE à da produção: o roteiro deles é feito agora (campo `roteiroPronto` no post). */
+/**
+ * Vídeos da semana SEGUINTE à da produção: o roteiro deles é feito agora (campo `roteiroPronto` no post).
+ * Com semanas juntadas, é a semana depois da última (os vídeos das semanas juntadas já estão nos posts).
+ */
 export function roteirosDaProducao(producao) {
-  const seguinte = { ...producao, semanaInicio: addDias(producao.semanaInicio, 7) };
+  const semanas = semanasDaProducao(producao);
+  const seguinte = { ...producao, semanaInicio: addDias(semanas[semanas.length - 1], 7), semanasJuntas: [] };
   return dados.tarefas.filter((t) => t.tipo === TIPO_CONTEUDO && t.formato === FORMATO_VIDEO && !t.videoGravado && !ehAvulso(t) && cobre(seguinte, t))
     .sort((a, b) => dataDoPost(a).localeCompare(dataDoPost(b)));
 }

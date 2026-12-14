@@ -3,6 +3,7 @@
 // - producao:     toda semana, produzir os posts da SEMANA SEGUINTE do cliente
 // - planejamento: todo mês, planejar o MÊS SEGUINTE do cliente
 // - cobranca:     todo mês, cobrar a mensalidade no vencimento do cliente (ou X dias antes)
+import { producaoQueJuntou } from "./producao.js";
 import { dados, gravarEmLote, atualizar, porId, contrato, salvarComId, existeNoBanco, clientesAtivos } from "./db.js";
 import { pode } from "./permissoes.js";
 import { responsavelPadrao } from "./agenda.js";
@@ -81,7 +82,9 @@ export async function gerarRecorrencias() {
       // Não cria se já existe uma tarefa igual (mesmo título, cliente e data), ex.: vinda da planilha
       const jaExiste = dados.tarefas.some((x) => x.id === t.id ||
         (x.prazo === d && (x.clienteId || "") === (r.clienteId || "") && normalizar(x.titulo) === normalizar(t.titulo)));
-      if (!jaExiste) novas.push(t);
+      // Produção de uma semana que outro "Produzir semana" do cliente já juntou: não cria de novo
+      const juntada = t.semanaInicio && producaoQueJuntou(t.clienteId, t.semanaInicio);
+      if (!jaExiste && !juntada) novas.push(t);
     }
     if (novas.length) await gravarEmLote("tarefas", novas);
     // Cobrança cria (se ainda não existe) a receita pendente do mês no Financeiro

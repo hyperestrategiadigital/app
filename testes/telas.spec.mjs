@@ -853,7 +853,7 @@ test("topo de Tarefas igual nas quatro visões e logo leva para o Hoje", async (
   }
   expect(new Set(medidas).size, JSON.stringify(medidas)).toBe(1); // os filtros não mudam de lugar
   await page.getByRole("button", { name: /\+ Novo/ }).click();
-  await expect(page.getByRole("menuitem")).toHaveCount(3);
+  await expect(page.getByRole("menuitem")).toHaveCount(4);
   await page.locator("#conteudo h1").click();
   await expect(page.getByRole("menuitem")).toHaveCount(0);
   await page.locator(".lateral-menu a.marca").click();
@@ -1174,6 +1174,75 @@ test("Enviar para aprovação à vista: no post (link só dele, salva antes) e n
   expect(erros).toEqual([]);
 });
 
+test("Produzir semana: juntar as semanas seguintes num card só (o card próprio delas sai e a rotina não recria)", async ({ page }) => {
+  const erros = await abrir(page, { extra: { tarefas: {
+    prod: { titulo: "Produzir semana 01/01 — Loja Exemplo", tipo: "Produção", clienteId: "loja", prazo: dia(0), status: "a_fazer", semanaInicio: dia(2), rotina: "producao", checklist: [] },
+    prod2: { titulo: "Produzir semana 08/01 — Loja Exemplo", tipo: "Produção", clienteId: "loja", prazo: dia(7), status: "a_fazer", semanaInicio: dia(9), rotina: "producao", checklist: [] },
+    p1: { titulo: "Post semana 1", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", dataPublicacao: dia(3), prazo: dia(2), statusConteudo: "producao", status: "andamento", checklist: [] },
+    p2: { titulo: "Post semana 2", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", dataPublicacao: dia(10), prazo: dia(9), statusConteudo: "ideia", status: "a_fazer", checklist: [] },
+    p3: { titulo: "Post semana 3", tipo: "Conteúdo", clienteId: "loja", formato: "Vídeo", dataPublicacao: dia(17), prazo: dia(14), statusConteudo: "ideia", status: "a_fazer", checklist: [] },
+    p4: { titulo: "Vídeo semana 4", tipo: "Conteúdo", clienteId: "loja", formato: "Vídeo", dataPublicacao: dia(24), prazo: dia(21), statusConteudo: "ideia", status: "a_fazer", checklist: [] }
+  } } });
+  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "prod")); });
+  const caixa = page.locator(".semana-producao");
+  await expect(caixa.locator(".checklist-producao").first().locator("li")).toHaveCount(1);
+  await caixa.getByRole("button", { name: "＋ Juntar outras semanas" }).click();
+  const janela = page.locator(".modal").last();
+  await expect(janela).toContainText("tem card próprio, que sai");
+  await janela.locator(".chip-check").nth(0).locator("input").check();
+  await janela.locator(".chip-check").nth(1).locator("input").check();
+  await janela.getByRole("button", { name: "Juntar" }).click();
+  await expect(caixa.locator("h3").first()).toContainText("Posts de 3 semanas");
+  await expect(caixa.locator(".checklist-producao").first().locator("li")).toHaveCount(3);
+  // Roteiros: os vídeos da semana depois da última juntada
+  await expect(caixa).toContainText("Vídeo semana 4");
+  // O card próprio da semana 2 saiu; o título mostra as semanas; a rotina não recria
+  await expect.poll(() => page.evaluate(() => !!window.__store["espacos/hyper/tarefas"].prod2)).toBe(false);
+  const prod = await page.evaluate(() => window.__store["espacos/hyper/tarefas"].prod);
+  expect(prod.semanasJuntas).toHaveLength(2);
+  expect(prod.titulo).toMatch(/^Produzir semanas .* — Loja Exemplo$/);
+  expect(await page.evaluate(async (s) => (await import("/js/producao.js")).producaoQueJuntou("loja", s)?.id, prod.semanasJuntas[0])).toBe("prod");
+  // Mandar tudo para aprovação num link só
+  await caixa.getByRole("button", { name: /Enviar semanas para aprovação/ }).click();
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/aprovacoes"] || {})[0]?.posts?.length)).toBe(3);
+  expect(await page.evaluate(() => Object.values(window.__store["espacos/hyper/aprovacoes"])[0].rotulo)).toMatch(/^semanas de/);
+  await page.keyboard.press("Escape");
+  // Tirar uma semana juntada
+  await caixa.locator(".chip-semana").last().getByRole("button").click();
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect(caixa.locator(".checklist-producao").first().locator("li")).toHaveCount(2);
+  expect(erros).toEqual([]);
+});
+
+test("+ Novo → Material para aprovação: posts que já estão no app + material feito fora, num link só", async ({ page }) => {
+  const erros = await abrir(page, { extra: { tarefas: {
+    ja: { titulo: "Post já no app", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", dataPublicacao: dia(20), prazo: dia(18), statusConteudo: "producao", status: "andamento", copy: "Legenda", checklist: [] },
+    pub: { titulo: "Post publicado", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", dataPublicacao: dia(1), prazo: dia(0), statusConteudo: "publicado", status: "concluido", checklist: [] }
+  } } });
+  await page.goto("/#/hoje");
+  await page.getByRole("button", { name: "+ Novo" }).click();
+  await page.getByRole("menuitem", { name: /Material para aprovação/ }).click();
+  const janela = page.locator(".modal").last();
+  await expect(janela.getByRole("button", { name: /Gerar link para aprovação/ })).toBeDisabled();
+  await janela.locator("#lote-cliente").selectOption("loja");
+  await expect(janela.locator(".lista-lote li")).toHaveCount(1);
+  await janela.locator(".lista-lote li", { hasText: "Post já no app" }).locator("input").check();
+  await janela.getByRole("button", { name: "+ Adicionar material" }).click();
+  await janela.getByLabel("Título do material 1").fill("Arte feita no Canva");
+  await janela.locator(".material-lote textarea").fill("Legenda da arte");
+  await janela.getByLabel("Imagens do material 1").setInputFiles({ name: "arte.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") });
+  await janela.getByRole("button", { name: "🔗 Gerar link para aprovação (2)" }).click();
+  await expect(page.locator(".modal").last()).toContainText("Link de aprovação");
+  const novo = await page.evaluate(() => Object.entries(window.__store["espacos/hyper/tarefas"]).map(([id, t]) => ({ id, ...t })).find((t) => t.titulo === "Arte feita no Canva"));
+  expect(novo).toMatchObject({ tipo: "Conteúdo", clienteId: "loja", copy: "Legenda da arte", extra: true, produzido: true });
+  const link = await page.evaluate(() => Object.values(window.__store["espacos/hyper/aprovacoes"])[0]);
+  expect(link.rotulo).toBe("material para aprovação");
+  expect(link.posts.map((p) => p.titulo).sort()).toEqual(["Arte feita no Canva", "Post já no app"]);
+  expect(link.posts.find((p) => p.titulo === "Arte feita no Canva").temArte).toBe(true);
+  expect(erros).toEqual([]);
+});
+
 test("Produzir semana: roteiros dos vídeos da semana seguinte, alerta, aprovação e copiar semana", async ({ page }) => {
   const erros = await abrir(page, { extra: { tarefas: {
     prod: { titulo: "Produzir semana — Loja Exemplo", tipo: "Produção", clienteId: "loja", prazo: dia(0), status: "a_fazer", semanaInicio: dia(2), rotina: "producao", checklist: [] },
@@ -1399,7 +1468,7 @@ test("hoje: + Novo oferece post, tarefa e compromisso", async ({ page }) => {
   await abrir(page);
   await page.goto("/#/hoje");
   await page.getByRole("button", { name: "+ Novo" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["▣ Post", "✓ Tarefa", "◷ Compromisso"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["▣ Post", "✓ Tarefa", "◷ Compromisso", "🔗 Material para aprovação"]);
   await page.getByRole("menuitem", { name: "✓ Tarefa" }).click();
   await expect(page.locator(".modal h2")).toHaveText("Nova tarefa");
 });

@@ -11,7 +11,7 @@ import { identidade } from "../db.js";
 import { abrirAssistenteIA } from "./assistenteIA.js";
 import { camposDaResposta } from "../ia.js";
 import { postsPorSemana } from "./escopo.js";
-import { producaoDoPost, postsDaProducao, roteirosDaProducao, postsAtrasando } from "../producao.js";
+import { producaoDoPost, postsDaProducao, roteirosDaProducao, postsAtrasando, semanasDaProducao } from "../producao.js";
 import { listarArtesTarefa, salvarArte, excluirArte, comprimirImagem, moverArte } from "../arquivos.js";
 import { abrirCompromisso } from "../compromissos.js";
 import { responsaveis, responsavelPadrao } from "../agenda.js";
@@ -379,7 +379,9 @@ export const registrarMudanca = (antes, depois) => { const texto = mudancas(ante
  * ao fechar, a lista se atualiza. Ações: mandar para aprovação, copiar as legendas e copiar os posts para outra semana.
  */
 function secaoSemana(tarefa) {
-  const fim = addDias(tarefa.semanaInicio, 6);
+  // Semanas juntadas (ex.: produzir três semanas antes das férias): o card cobre da primeira à última
+  const semanas = () => semanasDaProducao(porId("tarefas", tarefa.id) || tarefa);
+  let fim = addDias(semanas().pop(), 6);
   const caixa = el("div", { class: "semana-producao" });
   const linhaPost = (p, campo, rotuloCampo) => el("li", { class: p[campo] ? "feito" : "" },
     el("input", { type: "checkbox", checked: !!p[campo], "aria-label": `${rotuloCampo}: ${p.titulo}`, onChange: async (e) => {
@@ -398,11 +400,16 @@ function secaoSemana(tarefa) {
       el("span", { class: `etiqueta st-${p.statusConteudo || "ideia"}` }, rotuloStatusConteudo(p.statusConteudo || "ideia")),
       porId("tarefas", p.id)?.respostaCliente ? seloResposta(porId("tarefas", p.id)) : null));
   const desenhar = () => {
+    tarefa = porId("tarefas", tarefa.id) || tarefa;
+    const lista = semanas();
+    fim = addDias(lista[lista.length - 1], 6);
+    const juntas = lista.length > 1;
     const posts = postsDaProducao(tarefa);
     const roteiros = roteirosDaProducao(tarefa);
     const atrasando = tarefa.status === "concluido" ? [] : postsAtrasando(tarefa, hojeISO());
     const feitos = posts.filter((p) => p.produzido).length;
-    const fimSeguinte = addDias(tarefa.semanaInicio, 13);
+    const inicioSeguinte = addDias(lista[lista.length - 1], 7);
+    const fimSeguinte = addDias(inicioSeguinte, 6);
     // O que vai no link da semana: posts produzidos + roteiros prontos dos vídeos (o cliente aprova o roteiro antes de gravar)
     const roteirosParaAprovar = roteiros.filter((p) => p.roteiroPronto && (p.statusConteudo || "ideia") === "ideia");
     const paraAprovar = [...posts.filter((p) => p.produzido && p.statusConteudo !== "publicado"), ...roteirosParaAprovar];
@@ -410,30 +417,35 @@ function secaoSemana(tarefa) {
       let lista = paraAprovar;
       if (!lista.length) {
         const abertos = posts.filter((p) => p.statusConteudo !== "publicado");
-        if (!abertos.length) { avisar("Não há posts para aprovar nesta semana.", "erro"); return; }
+        if (!abertos.length) { avisar(juntas ? "Não há posts para aprovar nestas semanas." : "Não há posts para aprovar nesta semana.", "erro"); return; }
         if (!(await confirmar(`Nenhum post marcado como produzido. Mandar os ${abertos.length} post(s) da semana mesmo assim? Os que ainda são ideia vão para o cliente aprovar o tema.`))) return;
         lista = abertos;
       }
-      gerarLinkAprovacao(tarefa.clienteId, tarefa.semanaInicio, undefined, { lista, rotulo: `semana de ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}` });
+      gerarLinkAprovacao(tarefa.clienteId, tarefa.semanaInicio, undefined, { lista, rotulo: `${juntas ? "semanas" : "semana"} de ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}` });
     };
     caixa.replaceChildren(...[
-      el("h3", { class: "form-secao" }, `Posts da semana · ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}`,
+      el("h3", { class: "form-secao" }, `${juntas ? `Posts de ${lista.length} semanas` : "Posts da semana"} · ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}`,
         posts.length ? el("span", { class: "contador" }, `${feitos}/${posts.length} produzidos`) : null),
+      // Juntar outras semanas neste card (e tirar as juntadas)
+      pode("conteudo") ? el("div", { class: "semanas-juntas" },
+        ...lista.slice(1).map((s) => el("span", { class: "chip-semana" }, `+ semana ${fmtData(s, true)}`,
+          el("button", { type: "button", class: "icone", title: "Tirar esta semana do card", "aria-label": `Tirar a semana de ${fmtData(s, true)}`, onClick: () => separarSemana(tarefa, s, desenhar) }, "✕"))),
+        el("button", { type: "button", class: "link", onClick: () => juntarSemanas(tarefa, desenhar) }, "＋ Juntar outras semanas")) : null,
       posts.length || roteiros.length ? el("div", { class: "barra-aprovacao" },
         el("button", { type: "button", class: "destaque", disabled: !pode("conteudo"), onClick: enviarSemana,
           title: "Gera o link para o cliente aprovar: posts produzidos e roteiros prontos" },
-          `🔗 Enviar semana para aprovação${paraAprovar.length ? ` (${paraAprovar.length})` : ""}`),
+          `🔗 Enviar ${juntas ? "semanas" : "semana"} para aprovação${paraAprovar.length ? ` (${paraAprovar.length})` : ""}`),
         el("span", { class: "subtitulo" }, paraAprovar.length
           ? [`${posts.filter((p) => p.produzido && p.statusConteudo !== "publicado").length} post(s) produzido(s)`, roteirosParaAprovar.length ? `${roteirosParaAprovar.length} roteiro(s) pronto(s)` : ""].filter(Boolean).join(" + ")
           : "Marque o que está produzido (ou o roteiro pronto) para ir no link.")) : null,
       atrasando.length ? el("p", { class: "faixa-alerta" }, `⚠ ${atrasando.length} post(s) publicam em até 2 dias e ainda não foram produzidos.`) : null,
-      (() => { const previstos = Math.round(postsPorSemana(porId("clientes", tarefa.clienteId))); return previstos && posts.length < previstos
-        ? el("p", { class: "faixa-aviso" }, `O escopo prevê ${previstos} post(s) por semana; esta semana tem ${posts.length}.`) : null; })(),
+      (() => { const previstos = Math.round(postsPorSemana(porId("clientes", tarefa.clienteId))) * lista.length; return previstos && posts.length < previstos
+        ? el("p", { class: "faixa-aviso" }, juntas ? `O escopo prevê ${previstos} post(s) nessas ${lista.length} semanas; o card tem ${posts.length}.` : `O escopo prevê ${previstos} post(s) por semana; esta semana tem ${posts.length}.`) : null; })(),
       posts.length ? el("ul", { class: "checklist-producao" }, posts.map((p) => linhaPost(p, "produzido", "Produzido")))
         : el("p", { class: "subtitulo" }, "Nenhum post planejado para essa semana. Planeje o mês do cliente primeiro."),
       posts.length && feitos === posts.length ? el("p", { class: "faixa-ok" }, "Tudo produzido! Pode concluir esta tarefa.") : null,
       roteiros.length ? [
-        el("h3", { class: "form-secao subsecao" }, `Roteiros dos vídeos da semana seguinte · ${fmtData(addDias(tarefa.semanaInicio, 7), true)} a ${fmtData(fimSeguinte, true)}`,
+        el("h3", { class: "form-secao subsecao" }, `Roteiros dos vídeos da semana seguinte · ${fmtData(inicioSeguinte, true)} a ${fmtData(fimSeguinte, true)}`,
           el("span", { class: "contador" }, `${roteiros.filter((p) => p.roteiroPronto).length}/${roteiros.length} prontos`)),
         el("p", { class: "subtitulo" }, "Vídeo precisa do roteiro uma semana antes da produção."),
         el("ul", { class: "checklist-producao" }, roteiros.map((p) => linhaPost(p, "roteiroPronto", "Roteiro pronto")))] : null,
@@ -444,6 +456,54 @@ function secaoSemana(tarefa) {
   };
   desenhar();
   return caixa;
+}
+
+/**
+ * Junta outras semanas no "Produzir semana" (ex.: antes das férias). Os posts delas passam a aparecer aqui; o
+ * "Produzir semana" próprio delas, se já existe e não foi concluído, sai (vai para a lixeira) e a rotina não cria de novo.
+ */
+async function juntarSemanas(tarefa, depois) {
+  const atuais = semanasDaProducao(tarefa);
+  const opcoes = [];
+  for (let s = addDias(atuais[0], 7), i = 0; i < 8; s = addDias(s, 7), i++) {
+    if (atuais.includes(s)) continue;
+    const posts = dados.tarefas.filter((t) => t.tipo === TIPO_CONTEUDO && t.clienteId === tarefa.clienteId && !t.extra && !t.sugeridoPeloCliente
+      && (t.dataPublicacao || t.prazo || "") >= s && (t.dataPublicacao || t.prazo || "") <= addDias(s, 6)).length;
+    const propria = dados.tarefas.find((t) => t.semanaInicio === s && (t.clienteId || "") === (tarefa.clienteId || "") && t.id !== tarefa.id);
+    opcoes.push([s, `Semana de ${fmtData(s, true)} a ${fmtData(addDias(s, 6), true)} · ${posts} post(s)${propria ? (propria.status === "concluido" ? " · já tem card concluído" : " · tem card próprio, que sai") : ""}`]);
+  }
+  const v = await formulario("Juntar outras semanas neste card", [
+    { tipo: "nota", rotulo: "Os posts das semanas marcadas passam a aparecer aqui, prontos para produzir e mandar para aprovação de uma vez. O card próprio delas (se já existe e não foi concluído) sai, e a rotina não cria de novo." },
+    { nome: "semanas", rotulo: "Semanas", tipo: "multi", opcoes }
+  ], { semanas: [] }, { rotuloSalvar: "Juntar" });
+  if (!v?.semanas?.length) return;
+  const semanasJuntas = [...new Set([...(tarefa.semanasJuntas || []), ...v.semanas])].sort();
+  await atualizar("tarefas", tarefa.id, { semanasJuntas, ...tituloDasSemanas(tarefa, semanasJuntas) });
+  let removidas = 0;
+  for (const s of v.semanas) {
+    const propria = dados.tarefas.find((t) => t.semanaInicio === s && (t.clienteId || "") === (tarefa.clienteId || "") && t.id !== tarefa.id && t.status !== "concluido" && !(t.semanasJuntas || []).length);
+    if (propria) { await excluir("tarefas", propria.id); removidas++; }
+  }
+  registrarAtividade(tarefa.id, { texto: `juntou ${v.semanas.length} semana(s) neste card` });
+  avisar(`${v.semanas.length} semana(s) juntada(s)${removidas ? `; ${removidas} card(s) "Produzir semana" saíram (estão na lixeira)` : ""}.`);
+  depois();
+}
+
+/** Título do card com as semanas juntadas ("Produzir semanas 15/12 a 04/01 — Cliente"); só mexe no título padrão da rotina. */
+function tituloDasSemanas(tarefa, semanasJuntas) {
+  if (!/^Produzir semana/.test(tarefa.titulo || "")) return {};
+  const todas = [tarefa.semanaInicio, ...semanasJuntas].sort();
+  const nome = (tarefa.titulo.split(" — ")[1] || "").trim();
+  const base = todas.length > 1 ? `Produzir semanas ${fmtData(todas[0], true)} a ${fmtData(addDias(todas[todas.length - 1], 6), true)}` : `Produzir semana ${fmtData(todas[0], true)}`;
+  return { titulo: nome ? `${base} — ${nome}` : base };
+}
+
+/** Tira uma semana juntada: os posts dela voltam a ficar fora deste card. */
+async function separarSemana(tarefa, semana, depois) {
+  if (!(await confirmar(`Tirar a semana de ${fmtData(semana, true)} deste card? Os posts dela saem daqui (se essa semana não tiver um card próprio, eles aparecem soltos em Tarefas).`))) return;
+  const semanasJuntas = (tarefa.semanasJuntas || []).filter((s) => s !== semana);
+  await atualizar("tarefas", tarefa.id, { semanasJuntas, ...tituloDasSemanas(tarefa, semanasJuntas) });
+  depois();
 }
 
 /** Legendas da semana num texto só (data, formato e tema antes de cada uma). */
