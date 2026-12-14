@@ -61,6 +61,8 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 
 ## Feito
 
+- 14/12/2026: juntar semanas no Produzir semana (férias) e "+ Novo → Material para aprovação" (link com posts do app e material feito fora).
+
 - 11/12/2026 (tráfego): campanhas e criativos nos Relatórios (comparação, selos, meta de custo), "✨ Analisar com IA" (gestor de tráfego), anúncios do nicho (Biblioteca de Anúncios) e manutenção que se preenche sozinha com a fotografia dos números.
 
 - 09/12/2026: "Enviar para aprovação" à vista: no topo do Produzir semana (posts produzidos + roteiros prontos), em cada post (link só dele) e no cabeçalho do calendário.

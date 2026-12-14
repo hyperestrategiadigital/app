@@ -1,4 +1,5 @@
 // Tela inicial: o que está atrasado, o que vence hoje, a semana e os conteúdos próximos.
+import { abrirLoteAprovacao } from "./loteAprovacao.js";
 import { el, hojeISO, addDias, fmtData, fmtDiaSemana, fmtMoeda, vazio } from "../ui.js";
 import { dados, nomeCliente, marcasDo } from "../db.js";
 import { cartaoTarefa, atrasada, abrirTarefa, cabecalho, seloCliente, abas } from "./componentes.js";
@@ -114,7 +115,8 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
       menuSuspenso("+ Novo", [
         pode("conteudo") ? ["▣ Post", () => novoPost({ data: hoje })] : null,
         ["✓ Tarefa", () => abrirTarefa({ prazo: hoje, responsavel: eu.nome })],
-        ["◷ Compromisso", () => abrirCompromisso({ data: hoje })]
+        ["◷ Compromisso", () => abrirCompromisso({ data: hoje })],
+        pode("conteudo") ? ["🔗 Material para aprovação", () => abrirLoteAprovacao()] : null
       ], "destaque")),
     primeirosPassos(renderizar),
     dicas(renderizar),

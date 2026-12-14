@@ -1,5 +1,6 @@
 // Calendário de conteúdo: cada post é uma tarefa do tipo Conteúdo. Mostra o mês com a cor e o nome
 // do cliente em cada post, filtros, planejamento e exportação para aprovação do cliente.
+import { abrirLoteAprovacao } from "./loteAprovacao.js";
 import * as planejamento from "./planejamento.js";
 import { gerarLinkAprovacao, seloResposta } from "../aprovacoes.js";
 import { el, hojeISO, addDias, fmtData, vazio, formulario, dataDe, avisar, normalizar } from "../ui.js";
@@ -140,7 +141,8 @@ export function topoTarefas(estado, renderizar, { calendario = false } = {}) {
   const novo = menuSuspenso("+ Novo", [
     pode("conteudo") ? ["▣ Post", () => novoPost({ clienteId: estado.cliente || "", marcaId: estado.marca || "" })] : null,
     ["✓ Tarefa", () => abrirTarefa({ clienteId: estado.cliente || "", prazo: hojeISO() })],
-    ["◷ Compromisso", () => abrirCompromisso({ clienteId: estado.cliente || "" })]
+    ["◷ Compromisso", () => abrirCompromisso({ clienteId: estado.cliente || "" })],
+    pode("conteudo") ? ["🔗 Material para aprovação", () => abrirLoteAprovacao({ clienteId: estado.cliente || "", marcaId: estado.marca || "" })] : null
   ], "destaque");
   const acoesMes = pode("conteudo") ? menuSuspenso("Ações do mês", [
     ["☷ Planejar mês", () => acaoCliente((c, m) => (location.hash = planejamento.linkPlano(c, m)), "Planejar mês")],
