@@ -1,6 +1,6 @@
 // Rotinas: lembretes que viram tarefas sozinhos na agenda, seguindo o ritmo da Hyper
 // (produzir a semana seguinte, planejar o mês seguinte, cobrar no vencimento).
-import { el, formulario, confirmar, avisar, hojeISO, fmtData, fmtDiaSemana, vazio, normalizar, fecharModais } from "../ui.js";
+import { el, formulario, confirmar, avisar, hojeISO, fmtData, fmtDiaSemana, vazio, normalizar, fecharModais, plural } from "../ui.js";
 import { dados, criar, atualizar, excluir, nomeCliente, opcoesClientes, clientesAtivos, contrato } from "../db.js";
 import { cabecalho } from "./componentes.js";
 import { TIPOS_TAREFA, DIAS_SEMANA } from "../constantes.js";
@@ -30,7 +30,7 @@ async function criarSugestoes() {
   if (!novas.length) { avisar("As recorrências sugeridas já existem."); return; }
   for (const n of novas) await criar("recorrencias", { ...n, modelo: "livre", ativo: true, checklist: [], inicio: hojeISO(), geradasAte: null });
   regerar();
-  avisar(`${novas.length} recorrência(s) criada(s).`);
+  avisar(`${plural(novas.length, "recorrência criada", "recorrências criadas")}.`);
 }
 
 /** Cria uma rotina de modelo para vários clientes de uma vez. */
@@ -59,7 +59,7 @@ async function novaRotinaModelo(modelo) {
     });
   }
   regerar();
-  avisar(`${escolhidos.length} rotina(s) criada(s).` + (semVencimento.length ? ` Sem dia de vencimento na ficha (usando dia 10): ${semVencimento.map((c) => c.nome).join(", ")}.` : ""));
+  avisar(`${plural(escolhidos.length, "rotina criada", "rotinas criadas")}.` + (semVencimento.length ? ` Sem dia de vencimento na ficha (usando dia 10): ${semVencimento.map((c) => c.nome).join(", ")}.` : ""));
 }
 
 function editarRotina(r) {

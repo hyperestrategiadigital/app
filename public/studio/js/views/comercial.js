@@ -1,6 +1,6 @@
 // Contratos e orçamentos gerados pelo app (só administradores), e a aba Configurar do Financeiro:
 // dados da Hyper, serviços e preços, despesas fixas, reserva, modelo do contrato e importação da planilha.
-import { el, avisar, formulario, abrirModal, confirmar, fecharModais, hojeISO, fmtMoeda, normalizar } from "../ui.js";
+import { el, avisar, formulario, abrirModal, confirmar, fecharModais, hojeISO, fmtMoeda, normalizar, plural } from "../ui.js";
 import { dados, porId, contrato, salvarComId, criar, atualizar, opcoesClientes } from "../db.js";
 import { STATUS_ORCAMENTO, CATEGORIAS_FIN } from "../constantes.js";
 import { tabelasPreco, precoNa, lerTabelaColada, juntarTabela, tipoPreco, ativo, tempoEquivalente, horaReferencia, pedidoMinimo } from "../comercial.js";
@@ -577,18 +577,18 @@ export function abaConfigurar() {
       if (lida.tabelas.length) tabelas = [...lida.tabelas];
       await salvarServicos();
       fecharColar(); desenharServicos(); entradaTabelas.value = tabelas.join(", ");
-      avisar(`Tabela aplicada: ${r.novos} serviço(s) novo(s), ${r.atualizados} atualizado(s).`);
+      avisar(`Tabela aplicada: ${plural(r.novos, "serviço novo", "serviços novos")}, ${plural(r.atualizados, "atualizado", "atualizados")}.`);
     } }, "Aplicar e salvar");
     texto.addEventListener("input", () => {
       lida = lerTabelaColada(texto.value);
       botao.disabled = !lida.servicos.length;
       const fora = lida.servicos.length ? foraDaTabela() : [];
       caixaTirar.hidden = !fora.length;
-      caixaTirar.lastChild.textContent = `Inativar os ${fora.length} serviço(s) que não estão nesta tabela (saem do orçamento, mas não são apagados): ${fora.map((s) => s.nome).join(", ")}`;
+      caixaTirar.lastChild.textContent = `Inativar ${plural(fora.length, "serviço que não está", "serviços que não estão")} nesta tabela (sai do orçamento, mas não é apagado): ${fora.map((s) => s.nome).join(", ")}`;
       const cats = [...new Set(lida.servicos.map((s) => s.categoria || "Sem categoria"))];
       const r = lida.servicos.length ? juntarTabela(servicos, lida) : null;
       previa.replaceChildren(...(lida.servicos.length ? [
-        el("p", {}, el("strong", {}, `${lida.servicos.length} serviço(s)`), ` em ${cats.length} categoria(s)`, lida.tabelas.length ? `, com preços para ${lida.tabelas.join(" e ")}` : "", `: ${r.novos} novo(s) e ${r.atualizados} já existente(s), que terão preço, unidade e categoria atualizados (entregas e itens do contrato ficam).`),
+        el("p", {}, el("strong", {}, plural(lida.servicos.length, "serviço", "serviços")), ` em ${plural(cats.length, "categoria", "categorias")}`, lida.tabelas.length ? `, com preços para ${lida.tabelas.join(" e ")}` : "", `: ${plural(r.novos, "novo", "novos")} e ${r.atualizados} já existente(s), que terão preço, unidade e categoria atualizados (entregas e itens do contrato ficam).`),
         el("ul", { class: "lista-previa-briefing" }, cats.map((c) => el("li", {}, `${c}: ${lida.servicos.filter((s) => (s.categoria || "Sem categoria") === c).length}`))),
         lida.servicos.some((s) => s.sobConsulta) ? el("p", { class: "subtitulo" }, `Sob consulta: ${lida.servicos.filter((s) => s.sobConsulta).map((s) => s.nome).join(", ")}.`) : null
       ].filter(Boolean) : [el("p", { class: "subtitulo" }, texto.value.trim() ? "Não achei nenhuma tabela. A primeira linha de cada tabela precisa ser o cabeçalho (Serviço, Unidade e as cidades), com as colunas separadas por tabulação, como sai ao copiar de um documento ou planilha." : "")]));

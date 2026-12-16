@@ -1,6 +1,6 @@
 // Aba "Resultados" da ficha do cliente: números do Instagram e do Facebook (Meta) da marca escolhida,
 // no período, e de cada post — ligando cada post do Instagram ao post do calendário do app.
-import { el, avisar, hojeISO, addDias, fmtData, vazio } from "../ui.js";
+import { el, avisar, hojeISO, addDias, fmtData, vazio, plural } from "../ui.js";
 import { dados, atualizar } from "../db.js";
 import { ehAdmin } from "../permissoes.js";
 import { TIPO_CONTEUDO } from "../constantes.js";
@@ -103,7 +103,7 @@ function painel(r, c, marca, leitura = false) {
     ig ? `Instagram @${ig.conta.username}: ${fmtNum(ig.conta.followers_count)} seguidores` : "",
     ...(ig?.metricas || []).filter((m) => !m.erro).map((m) => `- ${m.rotulo}: ${fmtNum(m.valor)}`),
     ...(r.facebook.metricas || []).filter((m) => !m.erro).map((m) => `- Facebook · ${m.rotulo}: ${fmtNum(m.valor)}`),
-    ig?.posts?.length ? `${ig.posts.length} post(s) no período` : ""
+    ig?.posts?.length ? `${plural(ig.posts.length, "post", "posts")} no período` : ""
   ].filter(Boolean).join("\n");
   return el("div", {},
     ig ? el("div", { class: "conta-ig" },

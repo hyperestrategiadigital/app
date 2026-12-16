@@ -1,8 +1,9 @@
 // Leads (só administradores): quem preencheu o formulário da landing page, mais os contatos anotados à mão.
-// espacos/hyper/leads/{id}: { nome, whatsapp, interesse, mensagem, origem, campanha, aparelho, status, criadoEm, avisado, notas?, manual? }
+// espacos/hyper/leads/{id}: { nome, whatsapp, interesse, mensagem, origem, campanha, aparelho, status, criadoEm, avisado, vistoPor?, notas?, manual? }
 // O visitante só cria (as regras limitam os campos e a quantidade por minuto); ler e mexer é só de administrador.
 import { el, avisar, baixar, confirmar, formulario, fmtData, hojeISO, vazio, fecharModais } from "../ui.js";
 import { dados, criar, atualizar, excluir } from "../db.js";
+import { eu } from "../permissoes.js";
 import { cabecalho, abas } from "./componentes.js";
 import { abrirOrcamentoNovo } from "./comercial.js";
 import { abrirCliente } from "./clientes.js";
@@ -15,7 +16,21 @@ const ORIGENS = { direto: "Direto no site", "instagram.com": "Instagram", instag
 const origemDe = (l) => ORIGENS[(l.origem || "").toLowerCase()] || l.origem || "Sem origem";
 const dataDe = (l) => { const d = new Date(l.criadoEm || 0); return { dia: hojeISO(d), hora: d.toTimeString().slice(0, 5) }; };
 
-export const leadsNovos = () => dados.leads.filter((l) => l.status === "novo");
+/** Leads que esta pessoa ainda não viu: contam no menu e em Pendências até ela abrir Leads (ou as Pendências). */
+export const leadsNovos = () => dados.leads.filter((l) => l.status === "novo" && !l.vistoPor?.includes(eu.uid));
+/** Viu, sai do aviso. A situação continua "Novo" até alguém chamar a pessoa. */
+export function marcarLeadsVistos() {
+  for (const l of leadsNovos()) atualizar("leads", l.id, { vistoPor: [...(l.vistoPor || []), eu.uid] }).catch((e) => console.warn("Lead visto:", e.message));
+}
+const abertoEm = Date.now(), avisados = new Set();
+/** Com o Hyper Studio aberto, avisa na hora quem chegou pelo site (uma vez por lead). */
+export function avisarLeadNovo() {
+  const chegou = leadsNovos().filter((l) => !l.manual && l.criadoEm > abertoEm && !avisados.has(l.id));
+  if (!chegou.length) return;
+  chegou.forEach((l) => avisados.add(l.id));
+  if (location.hash.startsWith("#/leads")) return;
+  avisar(chegou.length === 1 ? `Lead novo: ${chegou[0].nome} (${chegou[0].interesse || "sem interesse marcado"})` : `${chegou.length} leads novos pelo site`, "ok", { acao: { rotulo: "Ver", fn: () => { location.hash = "#/leads"; } } });
+}
 
 /** Conversa com a primeira mensagem pronta. */
 export function linkLead(l) {
@@ -40,7 +55,7 @@ function abrirLead(l = {}) {
       if (await confirmar(`Excluir o lead de ${l.nome}? Os dados da pessoa são apagados de vez.`)) { await excluir("leads", l.id); fecharModais(); avisar("Lead excluído."); }
     } }, "Excluir")] : [],
     aoSalvar: async (v) => {
-      if (l.id) await atualizar("leads", l.id, v); else await criar("leads", { ...v, manual: true, avisado: true });
+      if (l.id) await atualizar("leads", l.id, v); else await criar("leads", { ...v, manual: true, avisado: true, vistoPor: [eu.uid] });
       avisar("Lead salvo.");
     }
   });
@@ -76,6 +91,7 @@ function exportar(lista) {
 
 export function render({ estado, renderizar }) {
   estado.filtro ??= "todos";
+  setTimeout(marcarLeadsVistos); // depois de desenhar: abrir a tela já tira o aviso
   const todos = [...dados.leads].sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
   const conta = (s) => todos.filter((l) => l.status === s).length;
   const lista = estado.filtro === "todos" ? todos : todos.filter((l) => l.status === estado.filtro);

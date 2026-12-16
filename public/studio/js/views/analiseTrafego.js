@@ -3,7 +3,7 @@
 // - selos simples (melhor custo, caro, cansando) e a meta de custo da conta (verde/vermelho);
 // - "✨ Analisar com IA": monta o pedido de gestor de tráfego (`pedidoTrafego` em ia.js) e a resposta vira o registro;
 // - "🔎 Ver anúncios do nicho": Biblioteca de Anúncios da Meta buscando pelo nicho e pelos concorrentes da conta.
-import { el, avisar, fmtMoeda, fmtData, hojeISO, addDias } from "../ui.js";
+import { el, avisar, fmtMoeda, fmtData, hojeISO, addDias, plural } from "../ui.js";
 import { dados } from "../db.js";
 import { metaDisponivel, metaConectada, conectarMeta, anunciosPor, resultadoPrincipal, comResultado, periodoAnterior, NOME_RESULTADO } from "../meta.js";
 import { pedidoTrafego, camposDaAnalise } from "../ia.js";
@@ -101,7 +101,7 @@ export function analisarComIA(cliente, a, abrirManutencao) {
   const manutencoes = dados.manutencoes.filter((m) => m.clienteId === cliente.id).sort((x, y) => y.data.localeCompare(x.data));
   abrirAssistenteIA({
     ctx: { clienteId: cliente.id }, titulo: "Analisar tráfego",
-    explicacao: `O pedido leva os números de ${fmtData(a.de, true)} a ${fmtData(a.ate, true)} por campanha e por criativo, a comparação com o período anterior, o objetivo e a meta da conta e o histórico de ${manutencoes.length} manutenção(ões). A IA analisa como um gestor de tráfego, pesquisa tendências do nicho e sugere testes.`,
+    explicacao: `O pedido leva os números de ${fmtData(a.de, true)} a ${fmtData(a.ate, true)} por campanha e por criativo, a comparação com o período anterior, o objetivo e a meta da conta e o histórico de ${plural(manutencoes.length, "manutenção", "manutenções")}. A IA analisa como um gestor de tráfego, pesquisa tendências do nicho e sugere testes.`,
     pedidoPronto: () => pedidoTrafego({ clienteId: cliente.id, de: a.de, ate: a.ate, anterior: a.anterior, tipo: a.tipo, nomeResultado: a.nome,
       contas: a.contas, totais: a.totais, totaisAnt: a.totaisAnt, campanhas: a.campanhas, anuncios: a.anuncios, manutencoes }),
     rotuloUsar: "Guardar no registro de manutenção",

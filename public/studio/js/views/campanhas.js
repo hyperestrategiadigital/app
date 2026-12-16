@@ -1,7 +1,7 @@
 // Campanhas: agrupam posts e tarefas de um mesmo objetivo (Natal, Black Friday, lançamento…).
 // Ficam na aba "Campanhas" da ficha do cliente. O briefing, a mensagem e as condições entram no pedido de copy
 // de cada peça (ia.js). Só a equipe vê: a campanha pode ter condições internas.
-import { el, formulario, avisar, confirmar, fmtData, hojeISO, vazio, fecharModais } from "../ui.js";
+import { el, formulario, avisar, confirmar, fmtData, hojeISO, vazio, fecharModais, plural } from "../ui.js";
 import { dados, criar, atualizar, excluir, porId, marcasDo, campanhasDo, desfazerExclusao } from "../db.js";
 import { TIPO_CONTEUDO } from "../constantes.js";
 import { abrirTarefa, cartaoTarefa } from "./componentes.js";
@@ -54,7 +54,7 @@ export function abaCampanhas(c, marca) {
     return el("article", { class: "bloco campanha-cartao" },
       el("div", { class: "com-acao" },
         el("div", {}, el("h3", {}, x.nome),
-          el("p", { class: "subtitulo" }, [periodo(x), !marca && x.marcaId ? porId("marcas", x.marcaId)?.nome : "", `${pecas.filter(pronta).length} de ${pecas.length} peça(s) prontas`].filter(Boolean).join(" · "))),
+          el("p", { class: "subtitulo" }, [periodo(x), !marca && x.marcaId ? porId("marcas", x.marcaId)?.nome : "", `${pecas.filter(pronta).length} de ${plural(pecas.length, "peça pronta", "peças prontas")}`].filter(Boolean).join(" · "))),
         el("div", { class: "tela-acoes" },
           el("button", { class: "secundario mini", onClick: () => abrirCampanha(x) }, "Editar"),
           el("button", { class: "mini", onClick: () => abrirTarefa({ tipo: TIPO_CONTEUDO, clienteId: x.clienteId, marcaId: x.marcaId || marca?.id || "", campanhaId: x.id, prazo: hoje, dataPublicacao: x.inicio && x.inicio > hoje ? x.inicio : hoje }) }, "+ Post"),

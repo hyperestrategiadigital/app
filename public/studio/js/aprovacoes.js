@@ -6,7 +6,7 @@
 // copyNova: a legenda editada pelo próprio cliente na revisão. Não troca a copy sozinha: toda resposta fica no post
 // como `respostaCliente` (pendente) até a equipe ver no Hoje → "Respostas dos clientes" e decidir (usar a legenda
 // do cliente ou manter a nossa). As etapas mudam na hora (aprovado → Aprovado; revisão → Em produção).
-import { el, avisar, abrirModal, fmtData, botaoExcluirPendencia } from "./ui.js";
+import { el, avisar, abrirModal, fmtData, botaoExcluirPendencia, plural } from "./ui.js";
 import { dados, porId, salvarComId, salvarSub, listarSub, ouvirSub, excluirSub, atualizarSub, espacoInfo, identidade, atualizar, registrarAtividade } from "./db.js";
 import { eu, pode } from "./permissoes.js";
 import { postsDoMes, dataPost, nomeMes } from "./exportacao.js";
@@ -74,7 +74,7 @@ function mostrarLink(token, nome, mes, n, rotulo = "", temas = 0) {
   const periodo = rotulo || nomeMes(mes);
   const texto = `Oi! Segue ${rotulo ? `o conteúdo da ${rotulo}` : `o planejamento de ${nomeMes(mes)}`} de ${nome} para você aprovar. É só abrir, ver cada post e clicar em Aprovar ou Pedir revisão (dá para editar a legenda aí mesmo): ${link}`;
   abrirModal("Link de aprovação", el("div", {},
-    el("p", {}, `${n} post(s) de ${periodo}. O link vale ${DIAS_VALIDADE} dias e não pede login. ${temas ? `${temas === n ? "Todos ainda são ideias: o cliente aprova o tema" : `${temas} ainda são ideias: o cliente aprova o tema; os outros foram para "Em aprovação"`}. Tema aprovado vai para "Em produção".` : "Os posts foram para a etapa \"Em aprovação\"."}`),
+    el("p", {}, `${plural(n, "post", "posts")} de ${periodo}. O link vale ${DIAS_VALIDADE} dias e não pede login. ${temas ? `${temas === n ? "Todos ainda são ideias: o cliente aprova o tema" : `${temas} ainda são ideias: o cliente aprova o tema; os outros foram para "Em aprovação"`}. Tema aprovado vai para "Em produção".` : "Os posts foram para a etapa \"Em aprovação\"."}`),
     el("input", { type: "text", value: link, readonly: true, onFocus: (e) => e.target.select() }),
     el("div", { class: "acoes" },
       el("button", { class: "destaque", onClick: async () => { await navigator.clipboard.writeText(texto).catch(() => {}); avisar("Mensagem com o link copiada."); } }, "Copiar mensagem"),

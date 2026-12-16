@@ -1,6 +1,6 @@
 // Relatórios: o que foi entregue para cada cliente (ou para todos) num período,
 // com exportação em PDF para enviar ao cliente ou guardar.
-import { el, hojeISO, fmtData, fmtMoeda, vazio, avisar, esc } from "../ui.js";
+import { el, hojeISO, fmtData, fmtMoeda, vazio, avisar, esc, plural } from "../ui.js";
 import { dados, porId, opcoesClientes, nomeCliente, clientesAtivos, todasTarefas, garantirArquivo, carregarArquivo, limiteArquivo, marcasDo } from "../db.js";
 import { cabecalho, abas, corCliente } from "./componentes.js";
 import { pode } from "../permissoes.js";
@@ -78,7 +78,7 @@ export function render({ params, estado, renderizar }) {
     cabecalho("Relatórios", `${fmtData(de)} a ${fmtData(ate)}${cliente ? ` · ${cliente.nome}` : " · todos os clientes"}`,
       el("button", { class: "destaque", onClick: () => exportarRelatorioPDF(estado.cliente, de, ate) }, "⬇ PDF do relatório")),
     filtros,
-    el("div", { class: "resumo" },
+    el("div", { class: "resumo resumo-metricas" },
       numero("Posts publicados", `${r.publicados.length}/${r.posts.length}`, "ok"),
       numero("Tarefas concluídas", r.tarefasFeitas.length),
       tp ? numero("Manutenções de tráfego", r.manutencoes.length) : null,
@@ -103,7 +103,7 @@ export function render({ params, estado, renderizar }) {
         formatos.length ? el("div", { class: "barras" }, formatos.map(([f, n]) => el("div", { class: "barra" },
           el("span", {}, f), el("div", { class: "trilho" }, el("div", { class: "preenchido", style: { width: `${(n / formatos[0][1]) * 100}%` } })), el("strong", {}, n))))
           : vazio("Nenhum post publicado no período."),
-        r.pendentes.length ? el("p", { class: "subtitulo" }, `${r.pendentes.length} post(s) do período ainda não publicados.`) : null,
+        r.pendentes.length ? el("p", { class: "subtitulo" }, `${plural(r.pendentes.length, "post do período ainda não publicado", "posts do período ainda não publicados")}.`) : null,
         tp ? el("h2", {}, "Tráfego pago") : null,
         !tp ? null : r.manutencoes.length ? r.manutencoes.map((m) => el("div", { class: "linha-tabela" },
           el("span", { class: "data-mini" }, fmtData(m.data, true)), !estado.cliente ? el("span", {}, nomeCliente(m.clienteId)) : null,

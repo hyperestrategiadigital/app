@@ -1,6 +1,6 @@
 // Planejamento do mês de um cliente: uma tabela onde cada linha é um post.
 // Ao salvar, cada linha vira (ou atualiza) uma tarefa do tipo Conteúdo — aparece na lista de tarefas e no calendário.
-import { el, hojeISO, addDias, dataDe, fmtDiaSemana, fmtData, avisar, abrirModal, confirmar, formulario, vazio, fecharModais, normalizar } from "../ui.js";
+import { el, hojeISO, addDias, dataDe, fmtDiaSemana, fmtData, avisar, abrirModal, confirmar, formulario, vazio, fecharModais, normalizar, plural } from "../ui.js";
 import { porId, criar, atualizar, excluir, clientesAtivos, marcasDo } from "../db.js";
 import { cabecalho, abas, modeloChecklist } from "./componentes.js";
 import { responsavelPadrao } from "../agenda.js";
@@ -103,7 +103,7 @@ export function render({ params, estado, renderizar }) {
     }
     ordenar();
     estado.alterado = true;
-    avisar(`${n} linha(s) adicionada(s). Preencha os temas e salve.`);
+    avisar(`${plural(n, "linha adicionada", "linhas adicionadas")}. Preencha os temas e salve.`);
     renderizar();
   };
 
@@ -143,17 +143,17 @@ export function render({ params, estado, renderizar }) {
       }
       botao.disabled = !novos.length;
       previa.replaceChildren(...[
-        el("p", {}, el("strong", {}, `${novos.length} post(s) de ${nomeMes(mes)}`), " entram como rascunho em ", el("strong", {}, cliente.nome), "."),
+        el("p", {}, el("strong", {}, `${plural(novos.length, "post", "posts")} de ${nomeMes(mes)}`), novos.length === 1 ? " entra como rascunho em " : " entram como rascunho em ", el("strong", {}, cliente.nome), "."),
         novos.length ? el("ul", { class: "lista-previa-briefing" }, novos.map((l) => el("li", {}, `${fmtData(l.dataPublicacao, true)} · ${l.formato} | ${l.titulo}${l.marcaId ? ` · ${porId("marcas", l.marcaId)?.nome}` : ""}`))) : null,
-        repetidos ? el("p", { class: "faixa-aviso" }, `${repetidos} post(s) já estão no planejamento (mesma data e título) e foram pulados.`) : null,
-        foraDoMes.length ? el("p", { class: "faixa-aviso" }, `${foraDoMes.length} post(s) de outro mês ficam de fora: importe no mês deles.`) : null,
+        repetidos ? el("p", { class: "faixa-aviso" }, `${plural(repetidos, "post já está no planejamento (mesma data e título) e foi pulado", "posts já estão no planejamento (mesma data e título) e foram pulados")}.`) : null,
+        foraDoMes.length ? el("p", { class: "faixa-aviso" }, `${plural(foraDoMes.length, "post", "posts")} de outro mês ficam de fora: importe no mês deles.`) : null,
         semMarca.size ? el("p", { class: "faixa-aviso" }, `Marca não encontrada (${[...semMarca].join(", ")}): esses posts entram como institucionais do grupo.`) : null
       ].filter(Boolean));
     };
     texto.addEventListener("input", ler);
     const botao = el("button", { class: "confirmar", disabled: true, onClick: () => {
       estado.linhas.push(...novos); ordenar(); estado.alterado = true; fechar(); renderizar();
-      avisar(`${novos.length} post(s) no rascunho. Revise e clique em Salvar planejamento.`);
+      avisar(`${plural(novos.length, "post", "posts")} no rascunho. Revise e clique em Salvar planejamento.`);
     } }, "Colocar no planejamento");
     const fechar = abrirModal(`Importar planejamento · ${cliente.nome} · ${nomeMes(mes)}`, el("div", { class: "importar-briefing" },
       el("p", {}, "Cole o JSON do planejamento. Os posts deste mês entram como rascunho: nada é gravado até você clicar em Salvar planejamento."),
@@ -189,7 +189,7 @@ export function render({ params, estado, renderizar }) {
       estado.alterado = false;
       renderizar();
       const fechar = abrirModal("Planejamento salvo ✓", el("div", {},
-        el("p", {}, `${criados} post(s) criado(s), ${atualizados} atualizado(s), ${removidos} removido(s). Tudo já está na sua lista de tarefas e no calendário.`),
+        el("p", {}, `${plural(criados, "post criado", "posts criados")}, ${plural(atualizados, "atualizado", "atualizados")}, ${plural(removidos, "removido", "removidos")}. Tudo já está na sua lista de tarefas e no calendário.`),
         el("p", { class: "subtitulo" }, `Quer mandar o planejamento de ${nomeMes(mes)} para ${cliente.nome} aprovar?`),
         el("div", { class: "acoes" },
           el("button", { class: "destaque", onClick: () => gerarLinkAprovacao(clienteId, mes) }, "🔗 Link para o cliente aprovar"),
@@ -266,7 +266,7 @@ export function render({ params, estado, renderizar }) {
           el("button", { class: "icone", "aria-label": "Mês anterior", onClick: () => irMes(-1) }, "‹"),
           el("strong", {}, nomeMes(mes)),
           el("button", { class: "icone", "aria-label": "Próximo mês", onClick: () => irMes(1) }, "›"),
-          el("span", { class: "subtitulo" }, `${estado.linhas.length} post(s)${estado.alterado ? " · alterações não salvas" : ""}`))),
+          el("span", { class: "subtitulo" }, `${plural(estado.linhas.length, "post", "posts")}${estado.alterado ? " · alterações não salvas" : ""}`))),
       el("div", { class: "tela-acoes" },
         el("button", { class: "secundario", onClick: () => gerarLinkAprovacao(clienteId, mes), disabled: estado.alterado, title: estado.alterado ? "Salve antes" : "" }, "🔗 Link de aprovação"),
         el("button", { class: "secundario", onClick: () => exportarPDF(clienteId, mes), disabled: estado.alterado, title: estado.alterado ? "Salve antes de exportar" : "" }, "⬇ PDF"),

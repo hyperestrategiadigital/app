@@ -3,7 +3,7 @@ import { pode, eu, ehAdmin } from "../permissoes.js";
 import { seloResposta, gerarLinkAprovacao, blocoResposta } from "../aprovacoes.js";
 import { avisarMencao } from "../emails.js";
 import { quitarCobranca, lancamentoDe } from "../recorrencias.js";
-import { el, normalizar, formulario, confirmar, avisar, fmtPrazoRelativo, fmtData, diasAte, hojeISO, addDias, linkExterno, fecharModais } from "../ui.js";
+import { el, normalizar, formulario, confirmar, avisar, fmtPrazoRelativo, fmtData, diasAte, hojeISO, addDias, linkExterno, fecharModais, plural } from "../ui.js";
 import { dados, criar, atualizar, excluir, nomeCliente, opcoesClientes, porId, marcasDo, campanhasDo, desfazerExclusao, listarAtividade, registrarAtividade, excluirAtividade } from "../db.js";
 import { STATUS_TAREFA, TIPOS_TAREFA, TIPO_CONTEUDO, ehConteudo, FORMATOS, FORMATO_PADRAO, REDES, STATUS_CONTEUDO, rotuloStatusConteudo, statusDaEtapa, MODELOS_PADRAO, comAtual, prazoDoPost, FORMATO_VIDEO, TIPO_FINANCEIRO, OBJETIVOS } from "../constantes.js";
 import { pilaresDe } from "../ia.js";
@@ -349,7 +349,7 @@ function secaoAtividade(tarefa) {
     carregar();
     let avisados = 0;
     for (const m of pessoas) if (await avisarMencao({ para: m.email, nomePara: m.nome, tarefa, texto })) avisados++;
-    if (pessoas.length) avisar(avisados ? `Comentário enviado. ${avisados} pessoa(s) avisada(s) por e-mail.` : "Comentário enviado (e-mails automáticos desligados).");
+    if (pessoas.length) avisar(avisados ? `Comentário enviado. ${plural(avisados, "pessoa avisada", "pessoas avisadas")} por e-mail.` : "Comentário enviado (e-mails automáticos desligados).");
   };
   caixa.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviar(caixa.nextSibling.querySelector("button")); } });
   carregar();
@@ -421,7 +421,7 @@ function secaoSemana(tarefa) {
       if (!lista.length) {
         const abertos = posts.filter((p) => p.statusConteudo !== "publicado");
         if (!abertos.length) { avisar(juntas ? "Não há posts para aprovar nestas semanas." : "Não há posts para aprovar nesta semana.", "erro"); return; }
-        if (!(await confirmar(`Nenhum post marcado como produzido. Mandar os ${abertos.length} post(s) da semana mesmo assim? Os que ainda são ideia vão para o cliente aprovar o tema.`))) return;
+        if (!(await confirmar(`Nenhum post marcado como produzido. Mandar ${plural(abertos.length, "post", "posts")} da semana mesmo assim? O que ainda é ideia vai para o cliente aprovar o tema.`))) return;
         lista = abertos;
       }
       gerarLinkAprovacao(tarefa.clienteId, tarefa.semanaInicio, undefined, { lista, rotulo: `${juntas ? "semanas" : "semana"} de ${fmtData(tarefa.semanaInicio, true)} a ${fmtData(fim, true)}` });
@@ -439,11 +439,11 @@ function secaoSemana(tarefa) {
           title: "Gera o link para o cliente aprovar: posts produzidos e roteiros prontos" },
           `🔗 Enviar ${juntas ? "semanas" : "semana"} para aprovação${paraAprovar.length ? ` (${paraAprovar.length})` : ""}`),
         el("span", { class: "subtitulo" }, paraAprovar.length
-          ? [`${posts.filter((p) => p.produzido && p.statusConteudo !== "publicado").length} post(s) produzido(s)`, roteirosParaAprovar.length ? `${roteirosParaAprovar.length} roteiro(s) pronto(s)` : ""].filter(Boolean).join(" + ")
+          ? [plural(posts.filter((p) => p.produzido && p.statusConteudo !== "publicado").length, "post produzido", "posts produzidos"), roteirosParaAprovar.length ? plural(roteirosParaAprovar.length, "roteiro pronto", "roteiros prontos") : ""].filter(Boolean).join(" + ")
           : "Marque o que está produzido (ou o roteiro pronto) para ir no link.")) : null,
-      atrasando.length ? el("p", { class: "faixa-alerta" }, `⚠ ${atrasando.length} post(s) publicam em até 2 dias e ainda não foram produzidos.`) : null,
+      atrasando.length ? el("p", { class: "faixa-alerta" }, `⚠ ${plural(atrasando.length, "post publica em até 2 dias e ainda não foi produzido", "posts publicam em até 2 dias e ainda não foram produzidos")}.`) : null,
       (() => { const previstos = Math.round(postsPorSemana(porId("clientes", tarefa.clienteId))) * lista.length; return previstos && posts.length < previstos
-        ? el("p", { class: "faixa-aviso" }, juntas ? `O escopo prevê ${previstos} post(s) nessas ${lista.length} semanas; o card tem ${posts.length}.` : `O escopo prevê ${previstos} post(s) por semana; esta semana tem ${posts.length}.`) : null; })(),
+        ? el("p", { class: "faixa-aviso" }, juntas ? `O escopo prevê ${plural(previstos, "post", "posts")} nessas ${lista.length} semanas; o card tem ${posts.length}.` : `O escopo prevê ${plural(previstos, "post", "posts")} por semana; esta semana tem ${posts.length}.`) : null; })(),
       posts.length ? el("ul", { class: "checklist-producao" }, posts.map((p) => linhaPost(p, "produzido", "Produzido")))
         : el("p", { class: "subtitulo" }, "Nenhum post planejado para essa semana. Planeje o mês do cliente primeiro."),
       posts.length && feitos === posts.length ? el("p", { class: "faixa-ok" }, "Tudo produzido! Pode concluir esta tarefa.") : null,
@@ -473,7 +473,7 @@ async function juntarSemanas(tarefa, depois) {
     const posts = dados.tarefas.filter((t) => t.tipo === TIPO_CONTEUDO && t.clienteId === tarefa.clienteId && !t.extra && !t.sugeridoPeloCliente
       && (t.dataPublicacao || t.prazo || "") >= s && (t.dataPublicacao || t.prazo || "") <= addDias(s, 6)).length;
     const propria = dados.tarefas.find((t) => t.semanaInicio === s && (t.clienteId || "") === (tarefa.clienteId || "") && t.id !== tarefa.id);
-    opcoes.push([s, `Semana de ${fmtData(s, true)} a ${fmtData(addDias(s, 6), true)} · ${posts} post(s)${propria ? (propria.status === "concluido" ? " · já tem card concluído" : " · tem card próprio, que sai") : ""}`]);
+    opcoes.push([s, `Semana de ${fmtData(s, true)} a ${fmtData(addDias(s, 6), true)} · ${plural(posts, "post", "posts")}${propria ? (propria.status === "concluido" ? " · já tem card concluído" : " · tem card próprio, que sai") : ""}`]);
   }
   const v = await formulario("Juntar outras semanas neste card", [
     { tipo: "nota", rotulo: "Os posts das semanas marcadas passam a aparecer aqui, prontos para produzir e mandar para aprovação de uma vez. O card próprio delas (se já existe e não foi concluído) sai, e a rotina não cria de novo." },
@@ -487,8 +487,8 @@ async function juntarSemanas(tarefa, depois) {
     const propria = dados.tarefas.find((t) => t.semanaInicio === s && (t.clienteId || "") === (tarefa.clienteId || "") && t.id !== tarefa.id && t.status !== "concluido" && !(t.semanasJuntas || []).length);
     if (propria) { await excluir("tarefas", propria.id); removidas++; }
   }
-  registrarAtividade(tarefa.id, { texto: `juntou ${v.semanas.length} semana(s) neste card` });
-  avisar(`${v.semanas.length} semana(s) juntada(s)${removidas ? `; ${removidas} card(s) "Produzir semana" saíram (estão na lixeira)` : ""}.`);
+  registrarAtividade(tarefa.id, { texto: `juntou ${plural(v.semanas.length, "semana", "semanas")} neste card` });
+  avisar(`${plural(v.semanas.length, "semana juntada", "semanas juntadas")}${removidas ? `; ${plural(removidas, 'card "Produzir semana" foi', 'cards "Produzir semana" foram')} para a lixeira` : ""}.`);
   depois();
 }
 
@@ -514,7 +514,7 @@ async function copiarLegendas(posts) {
   const comCopy = posts.filter((p) => p.copy);
   if (!comCopy.length) { avisar("Nenhum post desta semana tem copy ainda.", "erro"); return; }
   const texto = comCopy.map((p) => `${fmtData(p.dataPublicacao || p.prazo, true)}${p.hora ? ` ${p.hora}` : ""} · ${p.formato || "Post"} · ${p.titulo}\n\n${p.copy}`).join("\n\n————————\n\n");
-  try { await navigator.clipboard.writeText(texto); avisar(`${comCopy.length} legenda(s) copiada(s)${comCopy.length < posts.length ? `; ${posts.length - comCopy.length} post(s) ainda sem copy` : ""}.`); }
+  try { await navigator.clipboard.writeText(texto); avisar(`${plural(comCopy.length, "legenda copiada", "legendas copiadas")}${comCopy.length < posts.length ? `; ${plural(posts.length - comCopy.length, "post", "posts")} ainda sem copy` : ""}.`); }
   catch { avisar("Não consegui copiar.", "erro"); }
 }
 
@@ -522,7 +522,7 @@ async function copiarLegendas(posts) {
 async function copiarSemana(tarefa, posts) {
   const v = await formulario("Copiar os posts para outra semana", [
     { nome: "semana", rotulo: "Segunda-feira da semana de destino", tipo: "date", obrigatorio: true }
-  ], { semana: addDias(tarefa.semanaInicio, 7) }, { rotuloSalvar: `Copiar ${posts.length} post(s)` });
+  ], { semana: addDias(tarefa.semanaInicio, 7) }, { rotuloSalvar: `Copiar ${plural(posts.length, "post", "posts")}` });
   if (!v?.semana) return;
   const delta = Math.round((new Date(`${v.semana}T12:00:00`) - new Date(`${tarefa.semanaInicio}T12:00:00`)) / 86400000);
   for (const p of posts) {
@@ -531,7 +531,7 @@ async function copiarSemana(tarefa, posts) {
     await criar("tarefas", { ...copia, dataPublicacao: data, prazo: prazoDoPost(data, p.formato, hojeISO()), statusConteudo: "ideia", status: "a_fazer",
       checklist: (p.checklist || []).map((i) => ({ ...i, feito: false })) });
   }
-  avisar(`${posts.length} post(s) copiados para a semana de ${fmtData(v.semana, true)}, como ideia.`);
+  avisar(`${plural(posts.length, "post copiado", "posts copiados")} para a semana de ${fmtData(v.semana, true)}, como ideia.`);
 }
 
 function secaoCriativos(tarefa) {

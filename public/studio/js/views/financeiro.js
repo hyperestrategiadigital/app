@@ -3,7 +3,7 @@ import { garantirMes, mensalidadesAutomaticas } from "../recorrencias.js";
 import { abrirGeradorContrato, abrirOrcamentoNovo, duplicarOrcamento, contratoDoOrcamento, abaConfigurar, mudarStatusContrato, verContratoAssinado } from "./comercial.js";
 import { reserva, despesasFixas, textoVencimento, documentoOrcamento, abrirParaPDF, STATUS_CONTRATO } from "../comercial.js";
 import { ehAdmin } from "../permissoes.js";
-import { el, formulario, confirmar, avisar, hojeISO, fmtData, fmtMoeda, vazio, fecharModais } from "../ui.js";
+import { el, formulario, confirmar, avisar, hojeISO, fmtData, fmtMoeda, vazio, fecharModais, plural } from "../ui.js";
 import { dados, criar, atualizar, excluir, nomeCliente, opcoesClientes, clientesAtivos, contrato } from "../db.js";
 import { cabecalho, abas, seloCliente } from "./componentes.js";
 import { CATEGORIAS_FIN, STATUS_ORCAMENTO } from "../constantes.js";
@@ -60,13 +60,13 @@ export function abrirOrcamento(o = {}) {
 async function gerarMensalidades(mes) {
   if (!clientesAtivos().some((c) => Number(contrato(c.id).mensalidade) > 0) && !despesasFixas().length) { avisar("Nenhum cliente tem mensalidade cadastrada. Preencha em Clientes → aba Marca → Contrato, status e excluir.", "erro"); return; }
   const novas = await garantirMes(mes);
-  avisar(novas ? `${novas} lançamento(s) criado(s).` : "As mensalidades e despesas fixas deste mês já estavam criadas.");
+  avisar(novas ? `${plural(novas, "lançamento criado", "lançamentos criados")}.` : "As mensalidades e despesas fixas deste mês já estavam criadas.");
 }
 
 /** Marca como pago tudo que está pendente no mês (ex.: fechar o mês no zero a zero). */
 async function quitarMes(lista, mes) {
   const abertos = lista.filter((f) => f.status !== "pago");
-  if (!abertos.length || !(await confirmar(`Marcar ${abertos.length} lançamento(s) de ${MESES[Number(mes.slice(5)) - 1]} como pagos?`))) return;
+  if (!abertos.length || !(await confirmar(`Marcar ${plural(abertos.length, "lançamento", "lançamentos")} de ${MESES[Number(mes.slice(5)) - 1]} como ${abertos.length === 1 ? "pago" : "pagos"}?`))) return;
   for (const f of abertos) await atualizar("financeiro", f.id, { status: "pago", pagoEm: f.vencimento < hojeISO() ? f.vencimento : hojeISO() });
   avisar("Mês fechado: tudo pago.");
 }
@@ -190,7 +190,7 @@ export function render({ params, estado, renderizar }) {
       numero("Saldo do mês", fmtMoeda(recebido - pago), recebido - pago < 0 ? "alerta" : ""),
       reserva() ? numero(`Livre após a reserva de ${reserva()}%`, fmtMoeda(recebido * (1 - reserva() / 100) - pago), recebido * (1 - reserva() / 100) - pago < 0 ? "alerta" : "") : null),
     vencidasGerais.length ? el("p", { class: "faixa-alerta" },
-      `${vencidasGerais.length} recebimento(s) vencido(s) no total: ${fmtMoeda(soma(vencidasGerais))} — ${[...new Set(vencidasGerais.map((f) => nomeCliente(f.clienteId)))].join(", ")}`) : null,
+      `${plural(vencidasGerais.length, "recebimento vencido", "recebimentos vencidos")} no total: ${fmtMoeda(soma(vencidasGerais))} — ${[...new Set(vencidasGerais.map((f) => nomeCliente(f.clienteId)))].join(", ")}`) : null,
     el("div", { class: "com-acao" }, el("h2", {}, `Receitas (${receitas.length})`),
       estado.mes < hojeISO().slice(0, 7) ? el("button", { class: "secundario mini", onClick: () => gerarMensalidades(estado.mes) }, "Gerar mensalidades deste mês") : null),
     el("p", { class: "subtitulo" }, "As mensalidades dos contratos entram sozinhas todo mês. Marque ✓ quando o cliente pagar (ou conclua a tarefa de cobrança)."),

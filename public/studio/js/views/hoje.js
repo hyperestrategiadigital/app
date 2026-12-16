@@ -1,6 +1,6 @@
 // Tela inicial: o que está atrasado, o que vence hoje, a semana e os conteúdos próximos.
 import { abrirLoteAprovacao } from "./loteAprovacao.js";
-import { el, hojeISO, addDias, fmtData, fmtDiaSemana, fmtMoeda, vazio } from "../ui.js";
+import { el, hojeISO, addDias, fmtData, fmtDiaSemana, fmtMoeda, vazio, plural } from "../ui.js";
 import { dados, nomeCliente, marcasDo } from "../db.js";
 import { cartaoTarefa, atrasada, abrirTarefa, cabecalho, seloCliente, abas } from "./componentes.js";
 import { emailAtivo } from "../emails.js";
@@ -143,7 +143,7 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
       cartaoNumero("Atrasadas", atrasadas.length, atrasadas.length ? "alerta" : ""),
       el("div", { class: "numero numero-duplo" },
         el("div", {}, el("strong", {}, deHoje.length + compromissos.filter((x) => x.data === hoje).length), el("span", {}, "Para hoje")),
-        el("div", { class: "ok" }, el("strong", {}, concluidasHoje), el("span", {}, "Concluídas hoje"))),
+        el("div", { class: "ok" }, el("strong", {}, concluidasHoje), el("span", {}, "Feitas hoje"))),
       cartaoNumero("Próximos 7 dias", semana.length),
       (() => {
         const n = contarPendencias();
@@ -153,7 +153,7 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
       })()),
 
     vencidas.length ? el("a", { class: "faixa-alerta", href: "#/financeiro" },
-      `💰 ${vencidas.length} recebimento(s) vencido(s): ${fmtMoeda(vencidas.reduce((s, f) => s + (f.valor || 0), 0))}. Ver financeiro →`) : null,
+      `💰 ${plural(vencidas.length, "recebimento vencido", "recebimentos vencidos")}: ${fmtMoeda(vencidas.reduce((s, f) => s + (f.valor || 0), 0))}. Ver financeiro →`) : null,
 
     el("div", { class: "colunas-hoje" },
       el("section", { class: "bloco" },

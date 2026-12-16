@@ -1,5 +1,5 @@
 // Ajustes (só administradores): e-mails automáticos, Meta, manual, menus, checklists e backup.
-import { el, confirmar, avisar, hojeISO, vazio, baixar } from "../ui.js";
+import { el, confirmar, avisar, hojeISO, vazio, baixar, plural } from "../ui.js";
 import { dados, atualizar } from "../db.js";
 import { cabecalho } from "./componentes.js";
 import { salvarComId, carregarArquivo, listarErros, excluirErro, bancoInfo } from "../db.js";
@@ -93,7 +93,7 @@ function blocoEmail() {
       } }, emailAtivo() ? "Conectar de novo" : "Conectar"),
       emailAtivo() ? acao("E-mail de teste", async () => { const r = await testarEmail(); return `E-mail de teste enviado para você. Restam ${r.restantes ?? "?"} envios hoje.`; }) : null,
       emailAtivo() ? acao("Meu resumo agora", async () => { await resumoAgora(); return "Resumo do dia enviado para o seu e-mail."; }) : null,
-      emailAtivo() ? acao("Testar agenda", async () => { const r = await testarAgenda(); return r.ja ? "A agenda acabou de sincronizar." : `Agenda sincronizada: ${r.criados || 0} criado(s), ${r.atualizados || 0} atualizado(s), ${r.removidos || 0} removido(s)${r.erros ? `, ${r.erros} com erro (veja no compromisso)` : ""}.`; }) : null,
+      emailAtivo() ? acao("Testar agenda", async () => { const r = await testarAgenda(); return r.ja ? "A agenda acabou de sincronizar." : `Agenda sincronizada: ${plural(r.criados || 0, "criado", "criados")}, ${plural(r.atualizados || 0, "atualizado", "atualizados")}, ${plural(r.removidos || 0, "removido", "removidos")}${r.erros ? `, ${r.erros} com erro (veja no compromisso)` : ""}.`; }) : null,
       emailAtivo() ? acao("Fazer backup agora", async () => { const r = await backupAgora(); return `Backup feito (${kb(r.tamanho || 0)}).`; }) : null,
       emailAtivo() ? el("button", { class: "perigo-texto", onClick: async () => {
         if (await confirmar("Desligar os e-mails e automações?")) { await desconectarEmail(); avisar("Desligado."); }
@@ -234,7 +234,7 @@ function blocoMeta() {
       el("summary", {}, "Como configurar o app da Meta (tipo Negócio)"),
       el("ol", { class: "passos" },
         li("Em ", el("a", { href: "https://developers.facebook.com/apps/", target: "_blank", rel: "noopener" }, "developers.facebook.com → Meus apps"), ", abra o app (tipo Negócio) e copie o App ID do topo."),
-        li("Produto \"Login do Facebook para Empresas\" → Definições (Settings): deixe Login no OAuth do cliente, Login no OAuth da Web e Login com o SDK do JavaScript em Sim. Em \"Domínios permitidos para o SDK do JavaScript\" e em \"URIs de redirecionamento do OAuth válidos\" coloque ", el("code", {}, location.origin + location.pathname), ". Salve."),
+        li("Produto \"Login do Facebook para Empresas\" → Definições (Settings): deixe Login no OAuth do cliente, Login no OAuth da Web e Login com o SDK do JavaScript em Sim. Em \"URIs de redirecionamento do OAuth válidos\" coloque ", el("code", {}, location.origin + location.pathname), " e em \"Domínios permitidos para o SDK do JavaScript\" coloque só ", el("code", {}, location.origin + "/"), ". Salve."),
         li("Se aparecer o aviso \"requires advanced access\": clique em Get Advanced Access e peça o acesso avançado de ", el("code", {}, "public_profile"), " (é automático)."),
         li("Em Configurações do app → Básico: Domínios do app = ", el("code", {}, location.hostname), ". Salve."),
         li("Login do Facebook para Empresas → Configurações (Configurations) → Criar configuração. Nome: Relatórios Hyper. Variação: Login geral. Token: Token de acesso do usuário. Permissões: ",

@@ -3,7 +3,7 @@
 import { abrirLoteAprovacao } from "./loteAprovacao.js";
 import * as planejamento from "./planejamento.js";
 import { gerarLinkAprovacao, seloResposta } from "../aprovacoes.js";
-import { el, hojeISO, addDias, fmtData, vazio, formulario, dataDe, avisar, normalizar } from "../ui.js";
+import { el, hojeISO, addDias, fmtData, vazio, formulario, dataDe, avisar, normalizar, plural } from "../ui.js";
 import { dados, marcasDo, porId, opcoesClientes, nomeCliente, atualizar, registrarAtividade, identidade } from "../db.js";
 import { pilaresDe } from "../ia.js";
 import { datasEntre } from "../datas.js";
@@ -41,7 +41,7 @@ function chipCompromisso({ c }) {
   return el("button", {
     class: "chip-compromisso", title: `${c.tipo || "Compromisso"}${c.local ? " · " + c.local : ""}${c.googleEventId ? " · na Google Agenda" : ""}`,
     onClick: (e) => { e.stopPropagation(); abrirCompromisso(c); }
-  }, el("span", { class: "chip-icone", "aria-hidden": "true" }, "◷"), rotuloCompromisso(c));
+  }, el("span", { class: "chip-icone", "aria-hidden": "true" }, "◷"), el("span", { class: "chip-texto" }, rotuloCompromisso(c)));
 }
 
 /** Clique num dia no modo "Tudo" (e o "+" do celular): escolhe entre post, tarefa e compromisso. */
@@ -70,7 +70,7 @@ function chipTarefa(t) {
     class: `chip-tarefa ${feita ? "feita" : ""} ${atrasada(t) ? "atrasada" : ""}`, style: { "--selo": corDoItem(t) },
     title: `${t.tipo || "Tarefa"} · ${t.titulo}${t.responsavel ? " · " + t.responsavel : ""}${t.clienteId ? " · " + nomeCliente(t.clienteId) : ""}`,
     onClick: (e) => { e.stopPropagation(); abrirTarefa(t); }
-  }, el("span", { class: "chip-icone", "aria-hidden": "true" }, feita ? "✓" : "○"), t.titulo);
+  }, el("span", { class: "chip-icone", "aria-hidden": "true" }, feita ? "✓" : "○"), el("span", { class: "chip-texto" }, t.titulo));
 }
 
 function chip(t) {
@@ -189,7 +189,7 @@ export function topoTarefas(estado, renderizar, { calendario = false } = {}) {
 
   return [
     // Aprovação à vista (não só dentro de "Ações do mês"): pede o cliente quando nenhum está filtrado
-    cabecalho("Tarefas", atrasadas ? `${atrasadas} atrasada(s)` : "Tudo em dia",
+    cabecalho("Tarefas", atrasadas ? plural(atrasadas, "atrasada", "atrasadas") : "Tudo em dia",
       pode("conteudo") ? el("button", { class: "secundario", title: "Link para o cliente aprovar os posts do mês", onClick: () => acaoCliente((c, m) => gerarLinkAprovacao(c, m, marcaDe(c)), "Enviar para aprovação") }, "🔗 Enviar para aprovação") : null,
       acoesMes, novo),
     el("div", { class: "barra-visoes" }, visoesTarefas(estado, renderizar), navegador),

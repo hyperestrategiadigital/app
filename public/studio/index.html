@@ -14,6 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tamanho da tela no computador (Minha conta): aplicado antes de desenhar, para não piscar -->
+  <script>document.documentElement.dataset.tela = (() => { try { return localStorage.getItem("hyper-tela") || "compacto"; } catch { return "compacto"; } })();</script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>

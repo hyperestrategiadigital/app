@@ -5,7 +5,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getFirestore, doc, getDoc, getDocs, setDoc, collection } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore-lite.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { el, fmtData, fmtDiaSemana, avisar } from "./ui.js";
+import { el, fmtData, fmtDiaSemana, avisar, plural } from "./ui.js";
 
 const app = initializeApp(firebaseConfig);
 const token = new URLSearchParams(location.search).get("t") || "";
@@ -148,7 +148,7 @@ async function iniciar() {
       const editadas = aprovacao.posts.filter((p) => respostas[p.id]?.copyNova).length;
       fetch(aprovacao.emailUrl, { method: "POST", body: JSON.stringify({
         tipo: "aviso-admins", nome: campoNome.value.trim(), email: aprovacao.nome,
-        detalhe: `Respondeu a aprovação de ${aprovacao.rotulo || nomeMes(aprovacao.mes)} de ${aprovacao.nome}: ${aprovados} aprovado(s), ${n - aprovados} com revisão${editadas ? `, ${editadas} legenda(s) editada(s) pelo cliente` : ""}.`,
+        detalhe: `Respondeu a aprovação de ${aprovacao.rotulo || nomeMes(aprovacao.mes)} de ${aprovacao.nome}: ${plural(aprovados, "aprovado", "aprovados")}, ${n - aprovados} com revisão${editadas ? `, ${plural(editadas, "legenda editada", "legendas editadas")} pelo cliente` : ""}.`,
         link: location.origin + location.pathname.replace(/aprovar\.html$/, "") + "#/calendario"
       }) }).catch(() => {});
     }

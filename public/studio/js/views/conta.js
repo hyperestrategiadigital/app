@@ -1,6 +1,6 @@
 // Minha conta (clique no seu nome no menu): foto, nome, o que você pode ver, pedido de mais acesso
 // e as suas conexões pessoais (Google Agenda). Vale para todos, administradores ou não.
-import { el, avisar, confirmar, hojeISO } from "../ui.js";
+import { el, avisar, confirmar, hojeISO, plural } from "../ui.js";
 import { dados, porId, atualizarMeuCadastro, renomearPessoa } from "../db.js";
 import { cabecalho, avatar } from "./componentes.js";
 import { eu, definirEu, ehAdmin, ehCliente, AREAS_EQUIPE, rotuloArea, clientesRestritos } from "../permissoes.js";
@@ -59,7 +59,7 @@ function blocoPerfil(m) {
           const n = await renomearPessoa(m.nome, novo);
           await atualizarMeuCadastro({ nome: novo });
           definirEu({ ...eu, nome: novo });
-          avisar(n ? `Nome salvo. ${n} tarefa(s) e compromisso(s) seus passaram para o nome novo.` : "Nome salvo.");
+          avisar(n ? `Nome salvo. ${plural(n, "item seu passou", "itens seus passaram")} para o nome novo.` : "Nome salvo.");
         } catch (erro) { avisar(erro.message, "erro"); }
         botao.disabled = false;
       } }, "Salvar nome"))));
@@ -127,10 +127,24 @@ function blocoAgenda(m) {
       avisar(`Convites vão para ${v || m.email || eu.email}.`);
     } }, "Salvar e-mail da agenda")),
     el("p", { class: "subtitulo" }, agendaConectada()
-      ? `${meus} compromisso(s) seus marcados para a agenda. Última sincronização: ${new Date(status.ultimo).toLocaleString("pt-BR")}.`
+      ? `${plural(meus, "compromisso seu marcado", "compromissos seus marcados")} para a agenda. Última sincronização: ${new Date(status.ultimo).toLocaleString("pt-BR")}.`
       : "A sincronização começa quando um administrador ligar as automações em Ajustes → E-mails e automações."),
     el("details", { class: "prompt-final" }, el("summary", {}, "Usa iPhone com iCloud?"),
       el("p", {}, "Se a agenda do seu iPhone é a do Google, os convites aparecem sozinhos. Se for a do iCloud, coloque aqui o e-mail do iCloud: o convite chega por e-mail e você toca em Aceitar.")));
+}
+
+/** Tamanho dos textos e botões no computador (só neste navegador; no celular não muda nada). */
+function blocoTela() {
+  const atual = document.documentElement.dataset.tela || "compacto";
+  return el("section", { class: "bloco so-computador" },
+    el("h2", {}, "Tamanho da tela"),
+    el("p", { class: "subtitulo" }, "Vale só neste computador. Escolha Grande se preferir letras maiores."),
+    el("div", { class: "abas escolha-tela", role: "group", "aria-label": "Tamanho da tela" }, [["compacto", "Compacto"], ["medio", "Médio"], ["grande", "Grande"]].map(([v, r]) =>
+      el("button", { type: "button", class: v === atual ? "ativa" : "", "aria-pressed": String(v === atual), onClick: (e) => {
+        document.documentElement.dataset.tela = v;
+        try { localStorage.setItem("hyper-tela", v); } catch { /* sem armazenamento: vale só agora */ }
+        e.currentTarget.parentNode.querySelectorAll("button").forEach((b) => { const sim = b === e.currentTarget; b.classList.toggle("ativa", sim); b.setAttribute("aria-pressed", String(sim)); });
+      } }, r))));
 }
 
 function blocoMeta() {
@@ -154,10 +168,12 @@ export function render() {
   if (ehCliente()) return el("div", { class: "tela tela-estreita" },
     cabecalho("Minha conta", "Seu perfil e suas conexões"),
     blocoPerfil(m),
+    blocoTela(),
     el("section", { class: "bloco" }, el("h2", {}, "Suas conexões"), blocoMeta()));
   return el("div", { class: "tela tela-estreita" },
     cabecalho("Minha conta", "Seu perfil, seu acesso e suas conexões"),
     blocoPerfil(m),
+    blocoTela(),
     blocoAcesso(m),
     el("section", { class: "bloco" },
       el("h2", {}, "Suas conexões"),

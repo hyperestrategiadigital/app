@@ -8,7 +8,7 @@ import { dados, gravarEmLote, atualizar, porId, contrato, salvarComId, existeNoB
 import { pode } from "./permissoes.js";
 import { responsavelPadrao } from "./agenda.js";
 import { diaUtil, despesasFixas } from "./comercial.js";
-import { hojeISO, addDias, dataDe, normalizar, fmtData } from "./ui.js";
+import { hojeISO, addDias, dataDe, normalizar, fmtData, plural } from "./ui.js";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const mesSeguinte = (iso) => { const d = dataDe(iso); return hojeISO(new Date(d.getFullYear(), d.getMonth() + 1, 1)).slice(0, 7); };
@@ -163,7 +163,7 @@ export function descreverRotina(r) {
   if (r.modelo === "cobranca") {
     const venc = contrato(r.clienteId).diaVencimento;
     const ant = Number(r.antecedencia) || 0;
-    return `todo mês, ${ant ? `${ant} dia(s) antes do vencimento` : "no vencimento"}${venc ? ` (dia ${venc})` : " (sem dia de vencimento na ficha)"}`;
+    return `todo mês, ${ant ? `${plural(ant, "dia", "dias")} antes do vencimento` : "no vencimento"}${venc ? ` (dia ${venc})` : " (sem dia de vencimento na ficha)"}`;
   }
   if (r.frequencia === "mensal") return `todo dia ${r.diaMes || 1}`;
   if (r.frequencia === "quinzenal") return `a cada 2 semanas, ${dia}`;
