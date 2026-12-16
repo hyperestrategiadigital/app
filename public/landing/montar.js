@@ -30,6 +30,13 @@ export function lerPreco(v) {
   return { inteiro: inteiro.replace(/\B(?=(\d{3})+(?!\d))/g, "."), centavos };
 }
 
+/** Códigos de medição válidos (vazio quando não tem). Com algum deles, a página pede o aceite de cookies antes de medir. */
+export const idPixel = (c) => (/^\d{8,20}$/.test(String(c.rastreio?.pixel || "").trim()) ? String(c.rastreio.pixel).trim() : "");
+export const idGoogle = (c) => (/^(G|AW)-[A-Z0-9-]{4,30}$/i.test(String(c.rastreio?.google || "").trim()) ? String(c.rastreio.google).trim().toUpperCase() : "");
+export const temRastreio = (c) => !!(idPixel(c) || idGoogle(c));
+
+// Ícones prontos do Font Awesome Free (licença dentro de cada arquivo), pintados pela cor do texto
+const icone = (rede) => `<i class="icone" style="--icone:url(/landing/icones/${rede.toLowerCase()}.svg)"></i>`;
 const seta = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
 
 function imagem(p, { cartao = false } = {}) {
@@ -71,8 +78,8 @@ ${p.itens?.length ? `<ul>${p.itens.map((i) => `<li>${esc(i)}</li>`).join("")}</u
     .filter(Boolean).map(([id, r]) => `<a href="#${id}">${r}</a>`).join("");
   const studio = c.contato.mostrarStudio !== false ? '<a class="studio" href="/studio/">Hyper Studio</a>' : "";
   // Aceita o usuário com ou sem @ e também o endereço completo do perfil
-  const usuario = (v) => String(v || "").trim().replace(/^https?:\/\/([a-z-]+\.)?(instagram|facebook|tiktok)\.com\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "");
-  const perfis = [["Instagram", "https://www.instagram.com/", c.contato.instagram], ["Facebook", "https://www.facebook.com/", c.contato.facebook], ["TikTok", "https://www.tiktok.com/@", c.contato.tiktok]]
+  const usuario = (v) => String(v || "").trim().replace(/^https?:\/\/([a-z-]+\.)?(instagram|facebook|tiktok|linkedin)\.com\/(company\/)?/i, "").replace(/^@/, "").replace(/[/?#].*$/, "");
+  const perfis = [["Instagram", "https://www.instagram.com/", c.contato.instagram], ["Facebook", "https://www.facebook.com/", c.contato.facebook], ["TikTok", "https://www.tiktok.com/@", c.contato.tiktok], ["LinkedIn", "https://www.linkedin.com/company/", c.contato.linkedin]]
     .map(([rede, base, v]) => [rede, base, usuario(v)]).filter(([, , u]) => u);
   const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.contato.email || "").trim()) ? c.contato.email.trim() : "";
 
@@ -88,7 +95,7 @@ ${p.itens?.length ? `<ul>${p.itens.map((i) => `<li>${esc(i)}</li>`).join("")}</u
 <label>Conte um pouco (opcional)<textarea name="mensagem" rows="3" maxlength="1000"></textarea></label>
 <input class="isca" name="site" tabindex="-1" autocomplete="off" aria-hidden="true">
 <p class="erro" role="alert" hidden></p><button class="botao" type="submit">${esc(c.formulario.botao)}</button>
-<small>${esc(c.formulario.aviso)}</small></form>` : "";
+<small>${esc(c.formulario.aviso)} <a href="/privacidade/">Política de privacidade</a></small></form>` : "";
 
   return `<header class="topo"><div class="dentro">
 <div class="barra"><img src="/landing/img/logo-branco.png" alt="Hyper" width="366" height="204"><nav class="menu" aria-label="Página">${menu}</nav>${studio}${zap("Falar no WhatsApp", "botao", "")}</div>
@@ -99,6 +106,6 @@ ${ligadas.servicos ? `<section class="outros" data-edita="servicos"><div class="
 ${ligadas.sobre ? `<section class="sobre" id="como-trabalhamos" data-edita="sobre"><div class="dentro"><div><h2>${texto(c.sobre.titulo)}</h2><p>${texto(c.sobre.texto)}</p></div><ol>${c.sobre.etapas.map((e) => `<li><b>${esc(e.nome)}</b><span>${esc(e.texto)}</span></li>`).join("")}</ol></div></section>` : ""}
 ${ligadas.duvidas ? `<section class="duvidas" id="duvidas" data-edita="duvidas"><div class="dentro"><h2>${texto(c.duvidas.titulo)}</h2><div>${c.duvidas.itens.map((d) => `<details><summary>${esc(d.pergunta)}</summary><p>${texto(d.resposta)}</p></details>`).join("")}</div></div></section>` : ""}</main>
 <footer class="final"><div class="dentro"><div class="convite${formulario ? " com-ficha" : ""}"><div data-edita="final"><h2>${texto(c.final.titulo)}</h2><p>${texto(c.final.texto)}</p>${zap(esc(c.final.botao), "botao", "")}</div>${formulario}</div>
-<div class="rodape" data-edita="contato"><span>Hyper Estratégia Digital</span>${perfis.map(([rede, base, u]) => `<a href="${base}${encodeURIComponent(u)}" target="_blank" rel="noopener">${rede} @${esc(u)}</a>`).join("")}${usuarioZap ? zap(`WhatsApp @${esc(usuarioZap)}`, "", "") : ""}${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : ""}${c.contato.mostrarStudio !== false ? '<a class="entrar" href="/studio/">Entrar no Hyper Studio</a>' : ""}</div></div></footer>
+<div class="rodape" data-edita="contato"><span>Hyper Estratégia Digital</span><nav class="redes" aria-label="Redes sociais">${perfis.map(([rede, base, u]) => `<a href="${base}${encodeURIComponent(u)}" target="_blank" rel="noopener" aria-label="${rede} @${esc(u)}" title="${rede} @${esc(u)}">${icone(rede)}</a>`).join("")}${`<a href="${esc(linkWhatsapp(c.contato, ""))}" target="_blank" rel="noopener" aria-label="WhatsApp${usuarioZap ? ` @${esc(usuarioZap)}` : ""}" title="WhatsApp${usuarioZap ? ` @${esc(usuarioZap)}` : ""}">${icone("WhatsApp")}</a>`}</nav>${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : ""}<a href="/privacidade/">Política de privacidade</a>${temRastreio(c) ? '<button type="button" class="abrir-cookies">Preferências de cookies</button>' : ""}${c.contato.mostrarStudio !== false ? '<a class="entrar" href="/studio/">Entrar no Hyper Studio</a>' : ""}</div></div></footer>
 <div class="fixo">${zap("Falar com a Hyper no WhatsApp", "botao", "")}</div>`;
 }

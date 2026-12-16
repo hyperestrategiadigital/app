@@ -1932,11 +1932,15 @@ test("landing: o index.html está em dia com o conteúdo padrão e não leva pre
   await expect(page.locator(".produto")).toHaveCount(3);
   await expect(page.locator("body")).not.toContainText("R$");
   await expect(page.locator('a[href="/studio/"]').first()).toBeVisible();
-  await expect(page.locator(".rodape")).toContainText("Instagram @seja.hyper");
-  await expect(page.locator(".rodape a", { hasText: "Facebook" })).toHaveAttribute("href", "https://www.facebook.com/seja.hyper");
-  await expect(page.locator(".rodape a", { hasText: "TikTok" })).toHaveAttribute("href", "https://www.tiktok.com/@seja.hyper");
+  const rede = (nome) => page.locator(".redes").getByRole("link", { name: nome });
+  await expect(rede("Instagram")).toHaveAttribute("href", "https://www.instagram.com/seja.hyper");
+  await expect(rede("Facebook")).toHaveAttribute("href", "https://www.facebook.com/seja.hyper");
+  await expect(rede("TikTok")).toHaveAttribute("href", "https://www.tiktok.com/@seja.hyper");
+  await expect(rede("LinkedIn")).toHaveAttribute("href", "https://www.linkedin.com/company/seja.hyper");
+  await expect(rede("WhatsApp")).toHaveAttribute("href", /^https:\/\/wa\.me\/55\d{11}\?text=/);
+  for (const nome of ["instagram", "facebook", "tiktok", "linkedin", "whatsapp"]) expect((await page.request.get(`/landing/icones/${nome}.svg`)).ok()).toBe(true);
   await expect(page.locator(".rodape a", { hasText: "@gmail.com" })).toHaveAttribute("href", /^mailto:/);
-  await expect(page.locator(".rodape a", { hasText: "WhatsApp @seja.hyper" })).toHaveAttribute("href", /^https:\/\/wa\.me\/55\d{11}\?text=/);
+  await expect(page.locator(".cookies, .abrir-cookies")).toHaveCount(0); // sem medição, nada a perguntar
   for (const largura of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width: largura, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
@@ -1985,6 +1989,8 @@ test("Site: edita com prévia ao vivo, publica sem levar o que está oculto e a 
   // Tocar na prévia abre o campo certo
   await previa.locator(".rodape span").click();
   await page.getByLabel("WhatsApp com DDD").fill("(11) 90000-0000");
+  await page.locator('[data-bloco="privacidade"] > summary').click();
+  await page.getByLabel("Nome ou razão social").fill("Hyper Exemplo");
   await expect(page.locator(".site-faltas")).toBeHidden();
 
   // A tela não é refeita quando outros dados do app mudam (a prévia recarregaria)
@@ -2144,4 +2150,37 @@ test("formulário da landing: se não der para gravar, oferece o WhatsApp sem pe
   await ficha.getByRole("button").click();
   await expect(ficha.locator(".erro a")).toHaveAttribute("href", /^https:\/\/wa\.me\/55\d+\?text=/);
   await expect(ficha.getByLabel("Seu nome")).toHaveValue("Pessoa Exemplo");
+});
+
+test("cookies: nada é medido antes do aceite, recusar vale e dá para mudar de ideia", async ({ page }) => {
+  const { PADRAO } = await import("../public/landing/conteudo.js");
+  const conteudo = JSON.stringify({ ...PADRAO, rastreio: { pixel: "1234567890", google: "G-EXEMPLO1" }, privacidade: { responsavel: "Hyper <Exemplo>", documento: "" } });
+  await rotearLanding(page, { publicado: { conteudo } });
+  const medidos = [];
+  for (const site of ["https://connect.facebook.net/**", "https://www.googletagmanager.com/**"])
+    await page.route(site, (route) => { medidos.push(new URL(route.request().url()).host); return route.fulfill({ contentType: "text/javascript", body: "" }); });
+  await page.goto("/");
+  await expect(page.locator(".cookies")).toBeVisible();
+  expect(medidos).toEqual([]);
+  await page.getByRole("button", { name: "Recusar" }).click();
+  await page.reload();
+  await expect(page.locator(".abrir-cookies")).toBeVisible();
+  await expect(page.locator(".cookies")).toHaveCount(0);
+  expect(medidos).toEqual([]);
+  await page.locator(".abrir-cookies").click();
+  await page.getByRole("button", { name: "Aceitar" }).click();
+  await expect.poll(() => [...medidos].sort()).toEqual(["connect.facebook.net", "www.googletagmanager.com"]);
+  await page.goto("/privacidade/");
+  await expect(page.locator(".politica")).toContainText("Pixel da Meta");
+  await expect(page.locator(".politica")).toContainText("Hyper <Exemplo>");
+});
+
+test("política de privacidade: abre pela landing e cabe no celular", async ({ page }) => {
+  await rotearLanding(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.locator(".ficha small a").click();
+  await expect(page.locator("h1")).toHaveText("Política de privacidade");
+  await expect(page.locator(".politica")).toContainText("Não usamos cookies de anúncios");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

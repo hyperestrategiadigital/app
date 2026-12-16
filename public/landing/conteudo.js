@@ -73,10 +73,11 @@ export const PADRAO = {
     sucessoTitulo: "Recebemos o seu contato.", sucessoTexto: "A gente te chama no WhatsApp. Se quiser adiantar a conversa, é só tocar no botão."
   },
   rastreio: { pixel: "", google: "" },
+  privacidade: { responsavel: "", documento: "" },
   contato: {
     whatsapp: "(15) 99600-3592", usuarioWhatsapp: "seja.hyper", linkReserva: "https://wa.me/message/KBAIAGIEMPQWF1",
     mensagem: "Oi! Vim pelo site da Hyper e quero conversar sobre a minha empresa.",
-    instagram: "seja.hyper", facebook: "seja.hyper", tiktok: "seja.hyper", email: "hyperestrategiadigital@gmail.com", mostrarStudio: true
+    instagram: "seja.hyper", facebook: "seja.hyper", tiktok: "seja.hyper", linkedin: "seja.hyper", email: "hyperestrategiadigital@gmail.com", mostrarStudio: true
   }
 };
 

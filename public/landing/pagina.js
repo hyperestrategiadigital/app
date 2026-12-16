@@ -2,11 +2,14 @@
 // O index.html já traz o conteúdo padrão pronto; aqui ele é trocado pelo publicado, lido do Firestore pela API REST
 // (sem o SDK, para abrir rápido). Com ?previa=1, dentro do painel, mostra o rascunho que o painel manda.
 import { completar } from "./conteudo.js";
-import { montar, linkWhatsapp } from "./montar.js";
+import { montar as montarLanding, linkWhatsapp, idPixel, idGoogle, temRastreio } from "./montar.js";
+import { montarPrivacidade } from "./privacidade.js";
 import { firebaseConfig } from "../studio/js/firebase-config.js";
 
 const CHAVE = "hyper-landing";
 const previa = new URLSearchParams(location.search).has("previa") && window.parent !== window;
+// A mesma página serve a landing e a /privacidade/: só muda quem monta o HTML
+const montar = document.documentElement.dataset.pagina === "privacidade" ? montarPrivacidade : montarLanding;
 const raiz = document.getElementById("pagina");
 const mostrar = () => document.documentElement.classList.remove("espera");
 const endereco = (banco, id) => `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${banco}/documents/espacos/hyper/site/${id}?key=${firebaseConfig.apiKey}`;
@@ -93,25 +96,50 @@ raiz.addEventListener("click", (e) => {
 
 /* ---------------- Pixel da Meta e Google (só quando preenchidos no painel) ---------------- */
 let medindo = false;
-function ligarMedicao({ pixel, google } = {}) {
+function ligarMedicao() {
   if (medindo || previa) return;
-  const idPixel = /^\d{8,20}$/.test(String(pixel || "").trim()) ? pixel.trim() : "", idGoogle = /^(G|AW)-[A-Z0-9-]{4,30}$/i.test(String(google || "").trim()) ? google.trim().toUpperCase() : "";
-  if (!idPixel && !idGoogle) return;
+  const pixel = idPixel(conteudoAtual), google = idGoogle(conteudoAtual);
+  if (!pixel && !google) return;
   medindo = true;
   const carregar = (src) => document.head.append(Object.assign(document.createElement("script"), { async: true, src }));
-  if (idPixel) {
+  if (pixel) {
     const fbq = window.fbq = function (...a) { fbq.callMethod ? fbq.callMethod(...a) : fbq.queue.push(a); };
     Object.assign(fbq, { push: fbq, loaded: true, version: "2.0", queue: [] }); window._fbq = fbq;
     carregar("https://connect.facebook.net/pt_BR/fbevents.js");
-    fbq("init", idPixel); fbq("track", "PageView");
+    fbq("init", pixel); fbq("track", "PageView");
   }
-  if (idGoogle) {
+  if (google) {
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { window.dataLayer.push(arguments); };
-    carregar(`https://www.googletagmanager.com/gtag/js?id=${idGoogle}`);
-    window.gtag("js", new Date()); window.gtag("config", idGoogle);
+    carregar(`https://www.googletagmanager.com/gtag/js?id=${google}`);
+    window.gtag("js", new Date()); window.gtag("config", google);
   }
 }
+/* Cookies: sem código de medição não há o que perguntar. Com código, nada carrega antes do "Aceitar". */
+const COOKIES = "hyper-cookies";
+const escolhaCookies = () => { try { return localStorage.getItem(COOKIES) || ""; } catch { return ""; } };
+function cuidarDosCookies() {
+  if (!temRastreio(conteudoAtual)) return;
+  if (escolhaCookies() === "sim") ligarMedicao();
+  else if (!escolhaCookies()) perguntarCookies();
+}
+function perguntarCookies() {
+  if (document.querySelector(".cookies")) return;
+  const caixa = document.createElement("section");
+  caixa.className = "cookies"; caixa.setAttribute("aria-label", "Cookies");
+  caixa.innerHTML = `<p>Podemos usar cookies para medir as visitas e os nossos anúncios? O site funciona igual se você recusar. <a href="/privacidade/">Saiba mais</a></p>
+<div><button type="button" data-cookies="nao">Recusar</button><button type="button" data-cookies="sim">Aceitar</button></div>`;
+  document.body.append(caixa);
+}
+document.addEventListener("click", (e) => {
+  const escolha = e.target.closest("[data-cookies]")?.dataset.cookies;
+  if (e.target.closest(".abrir-cookies") && !previa) perguntarCookies();
+  if (!escolha) return;
+  try { localStorage.setItem(COOKIES, escolha); } catch { /* sem armazenamento: vale só para esta visita */ }
+  e.target.closest(".cookies").remove();
+  if (escolha === "sim") ligarMedicao();
+  else if (medindo) location.reload(); // mudou de ideia: recarrega sem a medição
+});
 function medir(evento, eventoGoogle, sobre) {
   window.fbq?.("track", evento, { content_name: sobre });
   window.gtag?.("event", eventoGoogle, { item_name: sobre });
@@ -172,7 +200,7 @@ if (previa) {
     const texto = campos.conteudo?.stringValue;
     if (!texto) return;
     desenhar(JSON.parse(texto));
-    ligarMedicao(conteudoAtual.rastreio);
+    cuidarDosCookies();
     try { localStorage.setItem(CHAVE, texto); } catch { /* sem armazenamento */ }
     if (ancora) document.getElementById(decodeURIComponent(ancora))?.scrollIntoView();
   }).catch((e) => console.warn("Conteúdo publicado:", e.errors?.map((x) => x.message).join("; ") || e.message)).finally(mostrar);

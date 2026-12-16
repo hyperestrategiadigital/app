@@ -38,6 +38,7 @@ Um cliente pode ter várias marcas com identidades diferentes (ex.: um grupo com
 ```
 public/                 raiz do domínio
   index.html            landing page da Hyper (o conteúdo padrão já vem pronto no HTML)
+  privacidade/          política de privacidade (texto em landing/privacidade.js)
   landing/              conteúdo padrão, montagem do HTML, leitura do publicado, estilo e imagens da landing
   aprovar.html, proposta.html, sw.js   só levam os endereços antigos para /studio
   studio/               o Hyper Studio (sejahyper.com.br/studio)

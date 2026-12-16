@@ -180,6 +180,7 @@ function faltas() {
   if (!numeroWhatsapp(c.contato.whatsapp)) lista.push({ texto: c.contato.whatsapp ? "O número do WhatsApp está incompleto." : "Número do WhatsApp.", detalhe: "Sem ele, os botões abrem a conversa, mas sem a mensagem pronta de cada serviço.", onde: "contato", grave: !!c.contato.whatsapp });
   if (c.campanha.ativa && c.campanha.ate && !campanhaValendo(c)) lista.push({ texto: "A campanha já terminou.", detalhe: "Os preços e o selo não aparecem mais. Mude a data ou desligue.", onde: "campanha" });
   const semPreco = visiveis.filter((p) => (p.mostrarPreco === "sempre" || (p.mostrarPreco === "campanha" && c.campanha.ativa)) && !lerPreco(p.preco));
+  if (!c.privacidade.responsavel.trim()) lista.push({ texto: "Nome ou razão social na política de privacidade.", detalhe: "Quem deixa os dados precisa saber quem responde por eles.", onde: "privacidade" });
   if (semPreco.length) lista.push({ texto: `Preço de ${semPreco.map((p) => p.nome || "serviço sem nome").join(", ")}.`, onde: `produto:${semPreco[0].id}`, grave: true });
   const semNome = visiveis.find((p) => !p.nome.trim() || !p.titulo.trim());
   if (semNome) lista.push({ texto: "Um serviço está sem nome ou sem título.", onde: `produto:${semNome.id}`, grave: true });
@@ -396,13 +397,16 @@ function desenharBlocos() {
     bloco("rastreio", "Anúncios e medição", "Pixel da Meta e Google", () => grade(
       campo(c.rastreio, "pixel", "ID do Pixel da Meta", { metade: true, inputmode: "numeric", dica: "Só números" }),
       campo(c.rastreio, "google", "ID do Google", { metade: true, dica: "G-… ou AW-…" }),
-      el("p", { class: "site-ajuda campo" }, "Em branco, nada é medido. Preenchidos, registram visitas, toques no WhatsApp e formulários enviados."))),
+      el("p", { class: "site-ajuda campo" }, "Em branco, nada é medido. Preenchidos, o site pergunta sobre cookies e, só para quem aceitar, registra visitas, toques no WhatsApp e formulários enviados."))),
+    bloco("privacidade", "Política de privacidade", "Quem responde pelos dados", () => [el("p", { class: "site-ajuda" }, "O texto da política já está pronto em ", el("a", { href: "/privacidade/", target: "_blank", rel: "noopener" }, "/privacidade"), " e muda sozinho se você ligar a medição. Complete com quem responde pela Hyper."), grade(
+      campo(c.privacidade, "responsavel", "Nome ou razão social", { metade: true }), campo(c.privacidade, "documento", "CNPJ (opcional)", { metade: true }))]),
     bloco("contato", "Contato e links", "WhatsApp, redes sociais, e-mail e Hyper Studio", () => [grade(
       campo(c.contato, "whatsapp", "WhatsApp com DDD", { metade: true, tipo: "tel", dica: "(00) 00000-0000" }),
       campo(c.contato, "usuarioWhatsapp", "Usuário do WhatsApp", { metade: true, dica: "usuário, sem @", ajuda: "Aparece no rodapé. Os botões usam o número, que permite a mensagem pronta." }),
       campo(c.contato, "instagram", "Instagram", { metade: true, dica: "usuário, sem @" }),
       campo(c.contato, "facebook", "Facebook", { metade: true, dica: "usuário da página" }),
       campo(c.contato, "tiktok", "TikTok", { metade: true, dica: "usuário, sem @" }),
+      campo(c.contato, "linkedin", "LinkedIn", { metade: true, dica: "endereço da página da empresa" }),
       campo(c.contato, "email", "E-mail", { metade: true, tipo: "email", dica: "Em branco, não aparece" }),
       campo(c.contato, "mensagem", "Mensagem dos botões gerais", { linhas: 2 })),
       chave(c.contato, "mostrarStudio", "Mostrar o link do Hyper Studio")]));
