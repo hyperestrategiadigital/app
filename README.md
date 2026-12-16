@@ -1,6 +1,6 @@
 # Hyper Studio
 
-O Hyper Studio é a central de trabalho da Hyper Estratégia Digital, e no futuro também dos clientes: tarefas, clientes, calendário de conteúdo, tráfego pago e financeiro. Roda no Firebase (projeto `hyper-9e023`) e fica em https://sejahyper.com.br/studio (a raiz do domínio é a landing page; https://hyper-9e023.web.app continua funcionando).
+O Hyper Studio é a central de trabalho da Hyper Marketing Digital, e no futuro também dos clientes: tarefas, clientes, calendário de conteúdo, tráfego pago e financeiro. Roda no Firebase (projeto `hyper-9e023`) e fica em https://sejahyper.com.br/studio (a raiz do domínio é a landing page; https://hyper-9e023.web.app continua funcionando).
 
 ## Telas
 

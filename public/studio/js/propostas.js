@@ -28,7 +28,7 @@ export async function gerarLinkProposta(o) {
   const dias = Math.max(Number(o.validade) || 0, 7);
   await salvarComId("propostas", token, {
     orcamentoId: o.id, clienteId: o.clienteId || "", para: o.para || "", titulo: o.titulo || o.descricao || "",
-    html, pedirPortfolio: !!o.autorizaPortfolio, textoPortfolio: "Autorizo a Hyper Estratégia Digital a divulgar os materiais finalizados e públicos desenvolvidos para a minha marca em portfólio, redes sociais e apresentações comerciais, preservando informações confidenciais e dados estratégicos.",
+    html, pedirPortfolio: !!o.autorizaPortfolio, textoPortfolio: "Autorizo a Hyper Marketing Digital a divulgar os materiais finalizados e públicos desenvolvidos para a minha marca em portfólio, redes sociais e apresentações comerciais, preservando informações confidenciais e dados estratégicos.",
     emailUrl: espacoInfo.emailUrl || "", expiraEm: Date.now() + dias * 86400000,
     criadoEm: atual?.criadoEm || Date.now(), atualizadoEm: Date.now()
   });

@@ -907,8 +907,8 @@ ${t.mensal && itens.some((i) => /tráfego/i.test(i.nome)) ? `<p class="desconto"
 ${itens.some((i) => i.aPartir) ? `<p class="desconto">Itens "a partir de": o valor mostrado é o inicial. O valor final depende do tamanho da demanda e é confirmado com você antes de começar.</p>` : ""}
 ${itens.some((i) => i.terceiro === "hyper") ? `<p class="desconto">Repasse de terceiro: custo de um fornecedor externo (ex.: cachê), contratado por intermédio da Hyper e repassado no valor indicado (sem o desconto da proposta).</p>` : ""}
 ${diretos.length ? `<p class="desconto">Pago direto pelo cliente: custo de fornecedor externo pago por você diretamente a ele. Não entra no total da proposta.</p>` : ""}
-${o.autorizaPortfolio ? `<h2>Autorização de divulgação</h2><p>${esc(textoPortfolio(hyper.nome || "a Hyper Estratégia Digital"))}</p>` : ""}
+${o.autorizaPortfolio ? `<h2>Autorização de divulgação</h2><p>${esc(textoPortfolio(hyper.nome || "a Hyper Marketing Digital"))}</p>` : ""}
 ${(cfg.condicoesGerais || "").trim() ? `<h2>Condições gerais</h2><ul class="condicoes-gerais">${cfg.condicoesGerais.split("\n").map((l) => l.trim().replace(/^[-•]\s*/, "")).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
-<footer><strong>Hyper - Estratégia Digital</strong><br><em>${esc(hyper.slogan || "Conteúdo e estratégia digital para pequenos e grandes negócios!")}</em>${contato ? `<br>${contato}` : ""}</footer>
+<footer><strong>Hyper | Marketing Digital</strong><br><em>${esc(hyper.slogan || "Conteúdo e estratégia digital para pequenos e grandes negócios!")}</em>${contato ? `<br>${contato}` : ""}</footer>
 </body></html>`;
 }

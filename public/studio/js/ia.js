@@ -77,16 +77,16 @@ export function completudeMarca(clienteId, marcaId = "") {
 /* ---------------- Camadas ---------------- */
 
 const PAPEIS = {
-  copy: "Você é copywriter sênior da Hyper Estratégia Digital, agência de marketing digital, e escreve como a marca abaixo.",
-  roteiro: "Você é roteirista de vídeos curtos (Reels, TikTok, Shorts) da Hyper Estratégia Digital e escreve como a marca abaixo.",
-  carrossel: "Você é redator e editor de carrosséis da Hyper Estratégia Digital e escreve como a marca abaixo.",
-  stories: "Você é estrategista de stories da Hyper Estratégia Digital e escreve como a marca abaixo.",
-  videoGravado: "Você é copywriter sênior da Hyper Estratégia Digital e escreve como a marca abaixo.",
-  anuncio: "Você é copywriter de tráfego pago da Hyper Estratégia Digital e escreve anúncios para a marca abaixo.",
-  artigo: "Você é redator e editor da Hyper Estratégia Digital, com formação jornalística, e escreve como a marca abaixo.",
-  email: "Você é redator de e-mail marketing da Hyper Estratégia Digital e escreve como a marca abaixo.",
-  whatsapp: "Você é copywriter da Hyper Estratégia Digital e escreve mensagens de WhatsApp como uma pessoa da marca abaixo.",
-  texto: "Você é redator sênior da Hyper Estratégia Digital e escreve como a marca abaixo."
+  copy: "Você é copywriter sênior da Hyper Marketing Digital, agência de marketing digital, e escreve como a marca abaixo.",
+  roteiro: "Você é roteirista de vídeos curtos (Reels, TikTok, Shorts) da Hyper Marketing Digital e escreve como a marca abaixo.",
+  carrossel: "Você é redator e editor de carrosséis da Hyper Marketing Digital e escreve como a marca abaixo.",
+  stories: "Você é estrategista de stories da Hyper Marketing Digital e escreve como a marca abaixo.",
+  videoGravado: "Você é copywriter sênior da Hyper Marketing Digital e escreve como a marca abaixo.",
+  anuncio: "Você é copywriter de tráfego pago da Hyper Marketing Digital e escreve anúncios para a marca abaixo.",
+  artigo: "Você é redator e editor da Hyper Marketing Digital, com formação jornalística, e escreve como a marca abaixo.",
+  email: "Você é redator de e-mail marketing da Hyper Marketing Digital e escreve como a marca abaixo.",
+  whatsapp: "Você é copywriter da Hyper Marketing Digital e escreve mensagens de WhatsApp como uma pessoa da marca abaixo.",
+  texto: "Você é redator sênior da Hyper Marketing Digital e escreve como a marca abaixo."
 };
 
 /** Qual pedido usar para o post (pelo formato) ou para uma tarefa que não é post. */

@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 export function montarPrivacidade(c) {
   const email = esc(c.contato.email), p = c.privacidade || {};
-  const quem = p.responsavel ? `${esc(p.responsavel)}${p.documento ? `, CNPJ ${esc(p.documento)}` : ""} (Hyper Estratégia Digital)` : "a Hyper Estratégia Digital";
+  const quem = p.responsavel ? `${esc(p.responsavel)}${p.documento ? `, CNPJ ${esc(p.documento)}` : ""} (Hyper Marketing Digital)` : "a Hyper Marketing Digital";
   const medidores = [idPixel(c) && "Pixel da Meta (Facebook e Instagram)", idGoogle(c) && "Google (Analytics ou Ads)"].filter(Boolean).join(" e ");
   return `<header class="topo-simples"><div class="dentro"><a href="/" aria-label="Voltar para o site da Hyper"><img src="/landing/img/logo-branco.png" alt="Hyper" width="366" height="204"></a></div></header>
 <main class="politica"><a class="voltar" href="/">Voltar para o site</a>

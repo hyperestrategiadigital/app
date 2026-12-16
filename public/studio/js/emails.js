@@ -35,7 +35,7 @@ export function modelo(titulo, paragrafos, { link = LINK_APP, botao = "Abrir o H
     ${link ? `<p style="margin:28px 0 8px"><a href="${esc(link)}" style="background:${MARCA.amarelo};color:#000;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(botao)}</a></p>` : ""}
     <p style="color:${MARCA.cinza};font-size:12px;margin-top:24px">Entre sempre com a sua conta Google (o mesmo e-mail que recebeu esta mensagem).</p>
   </div>
-  <p style="color:${MARCA.cinza};font-size:11px;text-align:center;margin-top:14px"><b>Hyper Studio</b> · desenvolvido pela Hyper Estratégia Digital</p></div>`;
+  <p style="color:${MARCA.cinza};font-size:11px;text-align:center;margin-top:14px"><b>Hyper Studio</b> · desenvolvido pela Hyper Marketing Digital</p></div>`;
 }
 
 /** Envia um e-mail (só administradores). Sem e-mail configurado, não faz nada e devolve false. */

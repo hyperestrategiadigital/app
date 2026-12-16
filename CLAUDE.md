@@ -1,6 +1,6 @@
 # Hyper Studio
 
-Hyper Studio, o app web da Hyper Estratégia Digital (agência de estratégia digital: conteúdo, social media, tráfego pago e mais) com Firebase: projeto `hyper-9e023`, Auth, Firestore e Hosting. HTML, CSS e JavaScript puros, sem build. O SDK do Firebase vem do CDN (gstatic).
+Hyper Studio, o app web da Hyper Marketing Digital (antes "Hyper Estratégia Digital", nome que não se usa mais; agência de marketing digital: conteúdo, social media, tráfego pago e mais) com Firebase: projeto `hyper-9e023`, Auth, Firestore e Hosting. HTML, CSS e JavaScript puros, sem build. O SDK do Firebase vem do CDN (gstatic).
 
 ## Identidade visual: obrigatória
 
