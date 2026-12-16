@@ -103,5 +103,5 @@ export function abrirImportarBriefing(alvo, cliente) {
     el("p", {}, "Cole o JSON que a IA devolveu para esta marca. Tudo vai para ", el("strong", {}, alvo.nome), ", e o escopo vai para o cliente. Você vê o que muda antes de confirmar."),
     texto, previa,
     el("label", { class: "check-inline", for: "briefing-sobrescrever" }, sobrescrever, "Substituir o que já está preenchido (desmarcado: só preenche os campos vazios)"),
-    el("div", { class: "acoes" }, el("button", { class: "secundario negar", onClick: () => fechar() }, "Cancelar"), botao)), { largo: true });
+    el("div", { class: "acoes" }, el("button", { class: "secundario negar", onClick: () => fechar() }, "Cancelar"), botao)), { largo: true, protege: true });
 }

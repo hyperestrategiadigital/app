@@ -157,7 +157,7 @@ export function render({ params, estado, renderizar }) {
     } }, "Colocar no planejamento");
     const fechar = abrirModal(`Importar planejamento · ${cliente.nome} · ${nomeMes(mes)}`, el("div", { class: "importar-briefing" },
       el("p", {}, "Cole o JSON do planejamento. Os posts deste mês entram como rascunho: nada é gravado até você clicar em Salvar planejamento."),
-      texto, previa, el("div", { class: "acoes" }, el("button", { class: "secundario negar", onClick: () => fechar() }, "Cancelar"), botao)), { largo: true });
+      texto, previa, el("div", { class: "acoes" }, el("button", { class: "secundario negar", onClick: () => fechar() }, "Cancelar"), botao)), { largo: true, protege: true });
   };
 
   const salvar = async (botao) => {

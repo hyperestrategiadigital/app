@@ -14,7 +14,7 @@ import { avisarAdmins, sincronizarAdmins } from "./emails.js";
 import { avatar, abrirTarefa } from "./views/componentes.js";
 import { el, avisar, hojeISO, quandoErro } from "./ui.js";
 import { eu, pode, ehAdmin, ehCliente, AREAS, AREAS_EQUIPE } from "./permissoes.js";
-import { gerarRecorrencias } from "./recorrencias.js";
+import { gerarRecorrencias, mensalidadesAutomaticas } from "./recorrencias.js";
 import { abrirBusca, definirTelas, ativarAtalhoBusca } from "./busca.js";
 import { migrarTipos, migrarFormatos, alinharStatusPosts, atualizarListas, atualizarInstagramHyper } from "./migracoes.js";
 import * as hoje from "./views/hoje.js";
@@ -271,6 +271,7 @@ async function entrar(usuario) {
   if (meu && meu.foto === undefined && usuario.photoURL) atualizarMeuCadastro({ foto: usuario.photoURL }).catch(() => {});
   // Rotinas automáticas e ajustes de dados antigos: só o administrador roda
   if (ehAdmin()) {
+    mensalidadesAutomaticas();
     gerarRecorrencias().catch((e) => console.error("Recorrências:", e));
     atualizarListas().then(migrarTipos).then(migrarFormatos).then(alinharStatusPosts).then(arquivarAntigas).then(limparAntigos).then(indexarArtes).then(() => limparCriativosPublicados()).catch((e) => console.error("Ajustes de dados:", e));
     atualizarInstagramHyper().catch((e) => console.warn("Instagram da Hyper:", e.message));

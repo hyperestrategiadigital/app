@@ -25,6 +25,24 @@ function guardarRecolhido(dia, fechado) {
   guardar("hyper-dias-recolhidos", JSON.stringify(fechado ? [...atuais, dia] : atuais));
 }
 
+const celular = () => matchMedia("(max-width: 760px)").matches;
+/**
+ * Parte do Hoje que abre e fecha. No celular começa fechada (o dia vem primeiro, sem rolar por tudo); no computador, aberta.
+ * A escolha de cada pessoa fica neste navegador.
+ */
+function parte(id, titulo, conteudo, { classe = "", acao = null } = {}) {
+  let escolhas = {};
+  try { escolhas = JSON.parse(localStorage.getItem("hyper-hoje-partes") || "{}") || {}; } catch {}
+  const caixa = el("details", { class: `parte-hoje ${classe}`, open: escolhas[id] ?? !celular() },
+    el("summary", {}, el("h2", {}, titulo)), acao, conteudo);
+  caixa.addEventListener("toggle", () => {
+    let atuais = {};
+    try { atuais = JSON.parse(localStorage.getItem("hyper-hoje-partes") || "{}") || {}; } catch {}
+    if ((atuais[id] ?? !celular()) !== caixa.open) guardar("hyper-hoje-partes", JSON.stringify({ ...atuais, [id]: caixa.open }));
+  });
+  return caixa;
+}
+
 /** Lista de primeiros passos do administrador (some quando tudo estiver pronto ou ao dispensar). */
 function primeirosPassos(renderizar) {
   if (!ehAdmin()) return null;
@@ -43,25 +61,23 @@ function primeirosPassos(renderizar) {
   ];
   const feitos = passos.filter(([, ok]) => ok).length;
   if (feitos === passos.length) return null;
-  return el("section", { class: "bloco primeiros-passos" },
-    el("div", { class: "com-acao" }, el("h2", {}, `Primeiros passos (${feitos}/${passos.length})`),
-      el("button", { class: "link", onClick: () => { guardar("hyper-primeiros-passos", "ok"); renderizar(); } }, "Dispensar")),
+  return parte("passos", `Primeiros passos (${feitos}/${passos.length})`, [
+    el("button", { class: "link", onClick: () => { guardar("hyper-primeiros-passos", "ok"); renderizar(); } }, "Dispensar"),
     el("div", { class: "barra-progresso" }, el("span", { style: { width: `${Math.round((feitos / passos.length) * 100)}%` } })),
     el("ul", { class: "lista-passos" }, passos.map(([texto, ok, link]) => el("li", { class: ok ? "feito" : "" },
-      el("span", { class: "check-passo", "aria-hidden": "true" }, ok ? "✓" : ""), ok ? texto : el("a", { href: link }, texto)))));
+      el("span", { class: "check-passo", "aria-hidden": "true" }, ok ? "✓" : ""), ok ? texto : el("a", { href: link }, texto))))], { classe: "bloco primeiros-passos" });
 }
 
 /** Dicas rápidas para quem está começando (uma vez por navegador). */
 function dicas(renderizar) {
   try { if (localStorage.getItem("hyper-dicas") === "ok") return null; } catch {}
   const item = (titulo, texto) => el("li", {}, el("strong", {}, titulo), " ", texto);
-  return el("section", { class: "bloco dicas" },
-    el("div", { class: "com-acao" }, el("h2", {}, "Dicas rápidas"), el("button", { class: "link", onClick: () => { guardar("hyper-dicas", "ok"); renderizar(); } }, "Entendi")),
+  return parte("dicas", "Dicas rápidas", [el("button", { class: "link", onClick: () => { guardar("hyper-dicas", "ok"); renderizar(); } }, "Entendi"),
     el("ul", {},
       item("Ctrl+K", "(⌘K no Mac) busca qualquer cliente, post, tarefa ou tela."),
       item("Clique no seu nome", "(embaixo, no menu) para pôr foto, escolher o e-mail da sua agenda e pedir mais acesso."),
       item("Minhas × Equipe:", "aqui no Hoje você vê primeiro o que é seu."),
-      item("No celular,", "use \"Adicionar à tela de início\" no navegador para ter o Hyper Studio como um aplicativo.")));
+      item("No celular,", "use \"Adicionar à tela de início\" no navegador para ter o Hyper Studio como um aplicativo."))], { classe: "bloco dicas" });
 }
 
 export function render({ estado = {}, renderizar = () => {} } = {}) {
@@ -118,8 +134,7 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
         ["◷ Compromisso", () => abrirCompromisso({ data: hoje })],
         pode("conteudo") ? ["🔗 Material para aprovação", () => abrirLoteAprovacao()] : null
       ], "destaque")),
-    primeirosPassos(renderizar),
-    dicas(renderizar),
+    celular() ? null : [primeirosPassos(renderizar), dicas(renderizar)],
 
     // Atrasadas · Hoje (para hoje | concluídas) · Próximos 7 dias · Pendências (abre o que espera por você)
     el("div", { class: "resumo" },
@@ -140,15 +155,13 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
 
     el("div", { class: "colunas-hoje" },
       el("section", { class: "bloco" },
-        atrasadas.length ? [el("h2", { class: "titulo-alerta" }, `Atrasadas (${atrasadas.length})`), atrasadas.map((t) => cartaoTarefa(t))] : null,
+        atrasadas.length ? [el("h2", { class: "titulo-alerta" }, `Atrasadas (${atrasadas.length})`), listaCurta(atrasadas, estado, renderizar)] : null,
         el("h2", {}, `Hoje (${deHoje.length})`),
         deHoje.length ? deHoje.map((t) => cartaoTarefa(t)) : vazio(soMinhas ? "Nada seu vencendo hoje. 🎉" : "Nada vencendo hoje. 🎉"),
-        el("div", { class: "com-acao" }, el("h2", {}, "Próximos 7 dias"),
-          semana.length ? el("div", { class: "acoes-dias" },
-            el("button", { class: "link", onClick: () => alternarTodos(true) }, "Abrir todos"),
-            el("button", { class: "link", onClick: () => alternarTodos(false) }, "Fechar todos")) : null),
-        semana.length ? grupoPorDia(semana) : vazio("Semana livre por enquanto."),
-        semPrazo.length ? [el("h2", {}, `Sem prazo (${semPrazo.length})`), semPrazo.map((t) => cartaoTarefa(t))] : null),
+        parte("semana", `Próximos 7 dias (${semana.length})`, semana.length ? [el("div", { class: "acoes-dias" },
+          el("button", { class: "link", onClick: () => alternarTodos(true) }, "Abrir todos"),
+          el("button", { class: "link", onClick: () => alternarTodos(false) }, "Fechar todos")), ...grupoPorDia(semana)] : vazio("Semana livre por enquanto.")),
+        semPrazo.length ? parte("semprazo", `Sem prazo (${semPrazo.length})`, semPrazo.map((t) => cartaoTarefa(t))) : null),
 
       el("aside", { class: "bloco lateral" },
         el("div", { class: "com-acao" }, el("h2", {}, "Compromissos"),
@@ -157,23 +170,29 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
           data !== hoje ? el("div", { class: "dia-compromisso" }, `${fmtDiaSemana(data)} · ${fmtData(data, true)}`) : el("div", { class: "dia-compromisso hoje" }, "Hoje"),
           cartaoCompromisso(c))) : vazio("Nenhum compromisso nos próximos 7 dias."),
 
-        pode("conteudo") ? el("h2", {}, "Conteúdos da semana") : null,
-        conteudos.length ? conteudos.map((c) =>
+        !pode("conteudo") ? null : parte("conteudos", `Conteúdos da semana (${conteudos.length})`, conteudos.length ? conteudos.map((c) =>
           el("a", { class: "item-conteudo", href: "#/calendario" },
             el("span", { class: "data-mini" }, fmtData(dataPost(c), true)),
             el("div", {},
               el("strong", {}, c.titulo),
               el("div", { class: "cartao-meta" }, seloCliente(c.clienteId), el("span", { class: "etiqueta" }, c.formato),
                 el("span", { class: `etiqueta st-${c.statusConteudo || "ideia"}` }, rotuloStatusConteudo(c.statusConteudo || "ideia"))))))
-          : pode("conteudo") ? vazio("Nenhum conteúdo programado.", el("a", { href: "#/calendario", class: "link" }, "Abrir calendário →")) : null,
+          : vazio("Nenhum conteúdo programado.", el("a", { href: "#/calendario", class: "link" }, "Abrir calendário →"))),
 
-        pode("financeiro") ? el("h2", {}, "A receber este mês") : null,
-        !pode("financeiro") ? null : aReceber.length ? [
+        !pode("financeiro") ? null : parte("receber", "A receber este mês", aReceber.length ? [
           el("p", { class: "numero-grande" }, fmtMoeda(aReceber.reduce((s, f) => s + (f.valor || 0), 0))),
           aReceber.slice(0, 6).map((f) => el("div", { class: "linha-fin" },
             el("span", {}, f.clienteId ? nomeCliente(f.clienteId) : f.descricao),
             el("span", {}, `${fmtData(f.vencimento, true)} · ${fmtMoeda(f.valor)}`)))
-        ] : vazio("Nada pendente este mês.", el("a", { href: "#/financeiro", class: "link" }, "Abrir financeiro →")))));
+        ] : vazio("Nada pendente este mês.", el("a", { href: "#/financeiro", class: "link" }, "Abrir financeiro →"))))),
+    celular() ? [primeirosPassos(renderizar), dicas(renderizar)] : null);
+}
+
+/** Muitas atrasadas não empurram o dia para baixo: mostra as 5 mais antigas e o resto num toque. */
+function listaCurta(lista, estado, renderizar, n = 5) {
+  if (lista.length <= n + 1 || estado.todasAtrasadas) return lista.map((t) => cartaoTarefa(t));
+  return [...lista.slice(0, n).map((t) => cartaoTarefa(t)),
+    el("button", { class: "secundario ver-todas", onClick: () => { estado.todasAtrasadas = true; renderizar(); } }, `Ver todas as ${lista.length} atrasadas`)];
 }
 
 function cartaoNumero(rotulo, n, classe = "") {

@@ -66,6 +66,26 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--amarelo); outl
 .produto.img-esquerda:not(.sem-imagem) { padding-bottom: 0; }
 .img-esquerda .dentro > img { margin-bottom: -2px; }
 
+/* Clientes */
+.clientes { padding: 56px 0; }
+.clientes p { margin-top: 14px; max-width: 34em; }
+.logos { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 14px; margin-top: 26px; }
+.logos b, .logos li > span:last-child { display: block; line-height: 1.3; }
+.logos li > span:not(.logo) { font-size: 15px; }
+.logo { display: grid; place-items: center; aspect-ratio: 3 / 2; margin-bottom: 10px; padding: 16px; border-radius: 18px; background: var(--branco); }
+.logo.escuro { background: var(--roxo-escuro); }
+.logo img { width: 100%; height: 100%; object-fit: contain; }
+.citacoes { display: grid; gap: 14px; margin-top: 26px; }
+.citacoes figure { display: grid; gap: 20px; align-content: space-between; margin: 0; padding: 24px 22px; border-radius: 24px; background: var(--branco); }
+.citacoes blockquote { margin: 0; font-size: 18px; line-height: 1.45; }
+.citacoes figcaption { display: flex; align-items: center; gap: 14px; font-size: 15px; line-height: 1.35; }
+.citacoes figcaption b { display: block; font-size: 17px; color: var(--roxo); }
+.citacoes .logo { flex: none; width: 84px; margin: 0; padding: 6px; border-radius: 12px; }
+.citacoes .logo:not(.escuro) { background: var(--claro); }
+.pessoa { display: flex; align-items: center; gap: 16px; margin-top: 26px; line-height: 1.35; }
+.pessoa img { width: 92px; height: 92px; border-radius: 24px; object-fit: cover; }
+.pessoa b { display: block; font-size: 19px; }
+
 /* Outros serviços */
 .outros, .duvidas { background: var(--branco); padding: 56px 0; }
 .outros ul, .duvidas .dentro > div { margin-top: 22px; border-bottom: 1.5px solid var(--linha); }
@@ -172,7 +192,12 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--amarelo); outl
   .produto .preco { margin: 0 0 4px; white-space: nowrap; }
   .preco strong { font-size: 60px; }
   .produto .botao, .final [data-edita="final"] .botao { width: auto; }
-  .outros, .duvidas, .sobre { padding: 100px 0; }
+  .outros, .duvidas, .sobre, .clientes { padding: 100px 0; }
+  .logos { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 32px 20px; margin-top: 40px; }
+  .citacoes { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-top: 40px; }
+  .citacoes figure { padding: 32px; }
+  .citacoes blockquote { font-size: 20px; }
+  .pessoa img { width: 120px; height: 120px; }
   .outros .dentro, .duvidas .dentro, .sobre .dentro { display: grid; grid-template-columns: 1fr 1.5fr; gap: 72px; align-items: start; }
   .outros ul, .duvidas .dentro > div, .sobre ol { margin-top: 0; }
   .servico { padding: 22px 0; }

@@ -387,7 +387,7 @@ export function abrirOrcamentoNovo(o = {}) {
         fechar();
         if (!(await pdf)) avisar("Permita pop-ups para este site para gerar o PDF.", "erro");
         else avisar("Orçamento salvo.");
-      } }, "Salvar e baixar PDF"))), { largo: true });
+      } }, "Salvar e baixar PDF"))), { largo: true, protege: true });
 }
 
 /** Duplica o orçamento (rascunho com data de hoje) e abre a cópia para ajustar. */
@@ -595,7 +595,7 @@ export function abaConfigurar() {
     });
     const fecharColar = abrirModal("Colar tabela de preços", el("div", { class: "importar-briefing" },
       el("p", {}, "Copie a tabela do documento ou da planilha (pode ser tudo de uma vez, com os títulos e observações) e cole aqui. Serviços com o mesmo nome são atualizados; os outros continuam."),
-      texto, previa, caixaTirar, el("div", { class: "acoes" }, el("button", { class: "secundario negar", onClick: () => fecharColar() }, "Cancelar"), botao)), { largo: true });
+      texto, previa, caixaTirar, el("div", { class: "acoes" }, el("button", { class: "secundario negar", onClick: () => fecharColar() }, "Cancelar"), botao)), { largo: true, protege: true });
   };
   const entradaTabelas = el("input", { id: "tabelas-preco", value: tabelas.join(", "), placeholder: "Ex.: Itararé, Curitiba", onChange: (e) => {
     const novas = e.target.value.split(",").map((t) => t.trim()).filter(Boolean);

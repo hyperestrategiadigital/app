@@ -1,6 +1,6 @@
 // Portal do cliente (papel "cliente"): o que a pessoa do cliente vê no Hyper Studio.
 // Início (posts para aprovar e próximos), Calendário do mês, Marca (identidade e redes, só leitura) e Resultados.
-// Ela aprova ou pede ajuste nos posts em aprovação e pode sugerir posts (entram como ideia para a equipe).
+// Ela aprova ou pede revisão (podendo editar a legenda) nos posts em aprovação e pode sugerir posts (entram como ideia para a equipe).
 // As regras do Firestore garantem que ela só lê e muda o que é dela ("Portal do cliente" em firestore.rules).
 import { el, avisar, abrirModal, fecharModais, formulario, fmtData, fmtDiaSemana, hojeISO, addDias, vazio, linkExterno, amostraCor } from "../ui.js";
 import { dados, porId, marcasDo, atualizar, criar, registrarAtividade, identidade } from "../db.js";
@@ -37,21 +37,38 @@ function seloConta(t) {
 
 /* ---------------- Aprovar ---------------- */
 
+/**
+ * Responde como no link de aprovação: a decisão muda a etapa e a resposta fica em `respostaCliente` até a equipe ver
+ * em Pendências. A legenda editada pelo cliente vai como sugestão (copyNova): a equipe decide se usa.
+ */
+async function responder(t, status, { comentario = "", copyNova = "" } = {}) {
+  const nome = eu.nome || eu.email, em = Date.now();
+  await atualizar("tarefas", t.id, {
+    statusConteudo: status === "aprovado" ? "aprovado" : "producao", status: "andamento",
+    aprovacaoCliente: { decisao: status, nome, em, ...(comentario ? { comentario } : {}) },
+    respostaCliente: { status, comentario, copyNova, nome, em }
+  });
+  const texto = [status === "aprovado" ? `${nome} aprovou o post pelo Hyper Studio${copyNova ? " com outra legenda" : ""}.` : "",
+    comentario ? `Revisão pedida pelo cliente: ${comentario}` : "", copyNova ? `Legenda sugerida pelo cliente:\n${copyNova}` : ""].filter(Boolean).join("\n");
+  await registrarAtividade(t.id, { tipo: comentario || copyNova ? "comentario" : "mudanca", texto: texto.slice(0, 3000) });
+}
 async function aprovar(t) {
-  await atualizar("tarefas", t.id, { statusConteudo: "aprovado", status: "andamento", aprovacaoCliente: { decisao: "aprovado", nome: eu.nome || eu.email, em: Date.now() } });
-  registrarAtividade(t.id, { texto: `${eu.nome || eu.email} aprovou o post pelo Hyper Studio.` });
+  await responder(t, "aprovado");
   avisar("Post aprovado. Obrigado!");
 }
 
-function pedirAjuste(t) {
-  return formulario(`Pedir ajuste · ${t.titulo || "post"}`, [
-    { nome: "comentario", rotulo: "O que precisa mudar?", tipo: "textarea", linhas: 5, obrigatorio: true, dica: "Ex.: trocar a foto, ajustar o preço na legenda, mudar a data…" }
-  ], {}, {
-    rotuloSalvar: "Enviar ajuste",
-    aoSalvar: async ({ comentario }) => {
-      await atualizar("tarefas", t.id, { statusConteudo: "producao", status: "andamento", aprovacaoCliente: { decisao: "ajuste", comentario, nome: eu.nome || eu.email, em: Date.now() } });
-      await registrarAtividade(t.id, { tipo: "comentario", texto: `Ajuste pedido pelo cliente: ${comentario}` });
-      avisar("Pedido de ajuste enviado para a Hyper.");
+function pedirRevisao(t) {
+  return formulario(`Pedir revisão · ${t.titulo || "post"}`, [
+    t.copy ? { nome: "legenda", rotulo: "Legenda (edite à vontade)", tipo: "textarea", linhas: Math.min(12, Math.max(5, Math.ceil(t.copy.length / 45))) } : null,
+    { nome: "comentario", rotulo: t.copy ? "Pedido para a equipe (opcional se você já editou a legenda)" : "O que precisa mudar?", tipo: "textarea", linhas: 4, dica: "Ex.: trocar a foto, mudar a data…" },
+    t.copy ? { tipo: "nota", rotulo: "Se você só editar a legenda, o post fica aprovado com o seu texto. Se escrever um pedido, a equipe ajusta e te mostra de novo." } : null
+  ].filter(Boolean), { legenda: t.copy || "" }, {
+    rotuloSalvar: "Enviar revisão",
+    aoSalvar: async ({ legenda = "", comentario }) => {
+      const copyNova = legenda && legenda !== (t.copy || "").trim() ? legenda.slice(0, 5000) : "";
+      if (!comentario && !copyNova) throw new Error(t.copy ? "edite a legenda ou conte o que quer mudar." : "conte o que quer mudar.");
+      await responder(t, comentario ? "ajuste" : "aprovado", { comentario: comentario.slice(0, 2000), copyNova });
+      avisar(comentario ? "Pedido de revisão enviado para a Hyper." : "Post aprovado com a sua legenda. Obrigado!");
     }
   });
 }
@@ -63,7 +80,7 @@ function botoesAprovacao(t, depois = () => {}) {
       e.currentTarget.disabled = true;
       try { await aprovar(t); depois(); } catch (erro) { avisar(erro.message, "erro"); e.currentTarget.disabled = false; }
     } }, "✓ Aprovar"),
-    el("button", { class: "negar", onClick: () => { depois(); pedirAjuste(t); } }, "Pedir ajuste"));
+    el("button", { class: "negar", onClick: () => { depois(); pedirRevisao(t); } }, "Pedir revisão"));
 }
 
 /**
@@ -104,7 +121,7 @@ function abrirPost(t) {
     el("p", { class: "subtitulo" }, [dataPost(t) ? fmtData(dataPost(t)) : "", t.formato, t.rede, rotuloEtapaCliente(t.statusConteudo || "ideia")].filter(Boolean).join(" · ")),
     galeria(t),
     t.copy ? el("div", { class: "portal-copy" }, t.copy) : el("p", { class: "subtitulo" }, "A legenda ainda não foi escrita."),
-    t.aprovacaoCliente?.decisao === "ajuste" ? el("p", { class: "faixa-aviso" }, `Ajuste pedido: ${t.aprovacaoCliente.comentario}`) : null,
+    t.aprovacaoCliente?.decisao === "ajuste" ? el("p", { class: "faixa-aviso" }, `Revisão pedida: ${t.aprovacaoCliente.comentario || ""}`) : null,
     botoesAprovacao(t, fecharModais)), { largo: true });
 }
 
@@ -163,7 +180,7 @@ export const inicio = {
       el("h2", {}, `Para aprovar (${paraAprovar.length})`),
       paraAprovar.length ? el("div", { class: "portal-lista" }, paraAprovar.map((t) => cartaoPost(t, { completo: true })))
         : vazio("Nada esperando a sua aprovação. Quando a Hyper mandar posts, eles aparecem aqui."),
-      ajustes.length ? [el("h2", {}, `Ajustes que você pediu (${ajustes.length})`), el("div", { class: "portal-lista compacta" }, ajustes.map((t) => cartaoPost(t)))] : null,
+      ajustes.length ? [el("h2", {}, `Revisões que você pediu (${ajustes.length})`), el("div", { class: "portal-lista compacta" }, ajustes.map((t) => cartaoPost(t)))] : null,
       el("h2", {}, "Próximas publicações"),
       proximos.length ? el("div", { class: "portal-lista compacta" }, proximos.map((t) => cartaoPost(t)))
         : el("p", { class: "subtitulo" }, "Nenhum post marcado para as próximas três semanas."));

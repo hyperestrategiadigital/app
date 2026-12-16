@@ -36,11 +36,11 @@ export function abaResultados(c, estado, renderizar, { leitura = false } = {}) {
 
   if (!metaDisponivel()) return el("div", {}, seletorMarca,
     vazio("Os relatórios do Instagram e do Facebook ainda não foram ligados.",
-      ehAdmin() ? el("a", { href: "#/config", class: "link" }, "Ligar em Ajustes →") : el("span", { class: "subtitulo" }, "Peça para um administrador ligar em Ajustes.")));
+      ehAdmin() ? el("a", { href: "#/config", class: "link" }, "Ligar em Ajustes →") : el("span", { class: "subtitulo" }, leitura ? "Quando estiverem prontos, os números aparecem aqui. Até lá, peça o relatório do mês para a Hyper." : "Peça para um administrador ligar em Ajustes.")));
 
   if (!metaConectada()) return el("div", {}, seletorMarca,
     el("div", { class: "bloco-vazio" },
-      el("p", {}, "Conecte o seu Facebook (o que administra as páginas dos clientes) para ver os números. O acesso vale por algumas horas e fica só neste navegador."),
+      el("p", {}, leitura ? "Os números aparecem para quem administra a página no Facebook. Conecte a sua conta para ver, ou peça o relatório do mês para a Hyper." : "Conecte o seu Facebook (o que administra as páginas dos clientes) para ver os números. O acesso vale por algumas horas e fica só neste navegador."),
       el("button", { class: "destaque", onClick: async (e) => {
         e.currentTarget.disabled = true;
         try { const nome = await conectarMeta(); avisar(`Facebook conectado: ${nome}.`); renderizar(); }

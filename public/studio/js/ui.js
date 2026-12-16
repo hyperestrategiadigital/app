@@ -94,17 +94,33 @@ export function baixar(origem, nome) {
 }
 
 /* ---------------- Modal ---------------- */
-export function abrirModal(titulo, conteudo, { largo = false, aoFechar = null } = {}) {
-  let aberto = true;
+/**
+ * `protege`: função que diz se há algo escrito e não salvo (ou true = qualquer campo mexido conta). Nesse caso, Esc, ✕ e o
+ * toque fora perguntam antes de fechar. O `fechar` devolvido fecha direto (é o que o botão Salvar usa).
+ */
+export function abrirModal(titulo, conteudo, { largo = false, aoFechar = null, protege = null } = {}) {
+  let aberto = true, mexeu = false, perguntando = false;
   const fechar = () => { if (!aberto) return; aberto = false; fundo.remove(); document.removeEventListener("keydown", esc); aoFechar?.(); };
+  const tentarFechar = async () => {
+    if (!aberto || perguntando) return;
+    if (protege === true ? mexeu : protege?.()) {
+      perguntando = true;
+      const sair = await confirmar("Você escreveu algo que ainda não foi salvo. Fechar e perder o que escreveu?", { sim: "Fechar sem salvar", nao: "Continuar editando", perde: true }); // aqui o verde é o que preserva o texto
+      perguntando = false;
+      if (!sair) return;
+    }
+    fechar();
+  };
   // Com uma janela aberta por cima de outra (ex.: post dentro do Produzir semana), o Esc fecha só a de cima
-  const esc = (e) => { if (e.key === "Escape" && [...document.querySelectorAll(".modal-fundo")].pop() === fundo) fechar(); };
+  const esc = (e) => { if (e.key === "Escape" && [...document.querySelectorAll(".modal-fundo")].pop() === fundo) tentarFechar(); };
   const caixa = el("div", { class: `modal${largo ? " modal-largo" : ""}`, role: "dialog", "aria-modal": "true" },
     el("div", { class: "modal-topo" },
       el("h2", {}, titulo),
-      el("button", { class: "icone", "aria-label": "Fechar", onClick: fechar }, "✕")),
+      el("button", { class: "icone", "aria-label": "Fechar", onClick: tentarFechar }, "✕")),
     conteudo);
-  const fundo = el("div", { class: "modal-fundo", onMousedown: (e) => { if (e.target === fundo) fechar(); } }, caixa);
+  const fundo = el("div", { class: "modal-fundo", onMousedown: (e) => { if (e.target === fundo) tentarFechar(); } }, caixa);
+  caixa.addEventListener("input", () => { mexeu = true; });
+  fundo.tentarFechar = tentarFechar;
   document.body.append(fundo);
   document.addEventListener("keydown", esc);
   // Quem já começou a preencher não perde o foco para o primeiro campo
@@ -112,13 +128,13 @@ export function abrirModal(titulo, conteudo, { largo = false, aoFechar = null } 
   return fechar;
 }
 
-export function confirmar(msg) {
+export function confirmar(msg, { sim = "Confirmar", nao = "Cancelar", perde = false } = {}) {
   return new Promise((ok) => {
     const fechar = abrirModal("Confirmar", el("div", {},
       el("p", {}, msg),
       el("div", { class: "acoes" },
-        el("button", { class: "negar", onClick: () => { fechar(); ok(false); } }, "Cancelar"),
-        el("button", { class: "confirmar", onClick: () => { fechar(); ok(true); } }, "Confirmar"))));
+        el("button", { class: perde ? "confirmar" : "negar", onClick: () => { fechar(); ok(false); } }, nao),
+        el("button", { class: perde ? "negar" : "confirmar", onClick: () => { fechar(); ok(true); } }, sim))), { aoFechar: () => setTimeout(() => ok(false)) });
   });
 }
 
@@ -133,7 +149,7 @@ const opcoesSelect = (opcoes = [], valor) => opcoes.map((o) => {
   return el("option", { value: val, selected: String(val) === String(valor ?? "") }, rot);
 });
 
-export function formulario(titulo, campos, valores = {}, { aoSalvar, extras = [], depois = null, rotuloSalvar = "Salvar", largo = false } = {}) {
+export function formulario(titulo, campos, valores = {}, { aoSalvar, extras = [], depois = null, rotuloSalvar = "Salvar", largo = false, abas = null } = {}) {
   const entradas = {};
   const condicionais = []; // [{ c, elemento, entrada }] com c.mostrarSe(valores)
   const dinamicos = []; // selects com c.opcoesDe(valores): opções mudam conforme outros campos
@@ -141,6 +157,7 @@ export function formulario(titulo, campos, valores = {}, { aoSalvar, extras = []
   for (const c of campos) {
     if (c.tipo === "secao" || c.tipo === "nota") {
       const h = c.tipo === "secao" ? el("h3", { class: "form-secao" }, c.rotulo) : el("p", { class: "form-nota" }, c.rotulo);
+      if (c.aba) h.dataset.aba = c.aba;
       grade.append(h);
       if (c.mostrarSe) condicionais.push({ c, elemento: h });
       continue;
@@ -184,6 +201,7 @@ export function formulario(titulo, campos, valores = {}, { aoSalvar, extras = []
     entrada.id = id;
     const rotulo = el(c.tipo === "botoes" ? "div" : "label", { class: `campo ${c.largura || ""} ${c.tipo === "checkbox" ? "campo-check" : ""}`, for: c.tipo === "botoes" ? undefined : id },
       c.tipo === "checkbox" ? [entrada, el("span", {}, c.rotulo)] : [el("span", {}, c.rotulo), entrada]);
+    if (c.aba) rotulo.dataset.aba = c.aba;
     grade.append(rotulo);
     if (c.mostrarSe) condicionais.push({ c, elemento: rotulo, entrada });
   }
@@ -212,7 +230,21 @@ export function formulario(titulo, campos, valores = {}, { aoSalvar, extras = []
       elemento.hidden = !mostrar;
       if (entrada && c.obrigatorio && entrada.tagName !== "DIV") entrada.required = mostrar;
     }
+    mostrarAba();
   };
+  // Abas (`abas`: { lista: [[id, rótulo]], quando: (valores) => bool }): os campos com `aba` aparecem um grupo por vez.
+  // Sem abas (ou quando `quando` diz que não), tudo aparece junto. Blocos acrescentados depois usam data-aba.
+  let abaAtual = abas?.lista[0][0];
+  const barraAbas = abas ? el("div", { class: "abas abas-form", role: "tablist" }, abas.lista.map(([id, rotulo]) =>
+    el("button", { type: "button", role: "tab", "data-vai": id, onClick: () => { abaAtual = id; mostrarAba(); barraAbas.closest(".modal")?.scrollTo({ top: 0 }); } }, rotulo))) : null;
+  function mostrarAba(id) {
+    if (!abas) return;
+    if (id) abaAtual = id;
+    const ligadas = abas.quando ? abas.quando(lerValores()) : true;
+    barraAbas.hidden = !ligadas;
+    barraAbas.querySelectorAll("button").forEach((b) => { const e = b.dataset.vai === abaAtual; b.classList.toggle("ativa", e); b.setAttribute("aria-selected", String(e)); });
+    (grade.closest("form") || grade).querySelectorAll("[data-aba]").forEach((x) => x.classList.toggle("fora-da-aba", ligadas && x.dataset.aba !== abaAtual));
+  }
   grade.addEventListener("change", atualizarVisiveis);
   atualizarVisiveis();
   return new Promise((resolver) => {
@@ -233,12 +265,18 @@ export function formulario(titulo, campos, valores = {}, { aoSalvar, extras = []
           botao.disabled = false;
         }
       }
-    }, grade, depois, el("div", { class: "acoes" }, extras,
+    }, barraAbas, grade, depois, el("div", { class: "acoes" }, extras,
       el("span", { class: "espaco" }),
-      el("button", { type: "button", class: "negar", onClick: () => { fechar(); resolver(null); } }, "Cancelar"),
+      el("button", { type: "button", class: "negar", onClick: () => form.closest(".modal-fundo").tentarFechar() }, "Cancelar"),
       el("button", { type: "submit", class: "confirmar" }, rotuloSalvar)));
     form.lerValores = lerValores;
-    fechar = abrirModal(titulo, form, { largo, aoFechar: () => resolver(null) });
+    form.mostrarAba = mostrarAba;
+    // Campo obrigatório vazio em outra aba: leva até ele
+    form.addEventListener("invalid", (e) => { const a = e.target.closest("[data-aba]")?.dataset.aba; if (a && a !== abaAtual) mostrarAba(a); }, true);
+    let inicial = null;
+    setTimeout(() => { inicial = JSON.stringify(lerValores()); mostrarAba(); }); // depois que quem abriu terminou de ajustar os campos
+    fechar = abrirModal(titulo, form, { largo, aoFechar: () => resolver(null),
+      protege: () => inicial !== null && (JSON.stringify(lerValores()) !== inicial || !!form.querySelector(".secao-atividade textarea")?.value.trim()) });
   });
 }
 

@@ -1,9 +1,9 @@
 // Minha conta (clique no seu nome no menu): foto, nome, o que você pode ver, pedido de mais acesso
 // e as suas conexões pessoais (Google Agenda). Vale para todos, administradores ou não.
 import { el, avisar, confirmar, hojeISO } from "../ui.js";
-import { dados, porId, atualizarMeuCadastro } from "../db.js";
+import { dados, porId, atualizarMeuCadastro, renomearPessoa } from "../db.js";
 import { cabecalho, avatar } from "./componentes.js";
-import { eu, ehAdmin, ehCliente, AREAS_EQUIPE, rotuloArea, clientesRestritos } from "../permissoes.js";
+import { eu, definirEu, ehAdmin, ehCliente, AREAS_EQUIPE, rotuloArea, clientesRestritos } from "../permissoes.js";
 import { configAgenda, agendaConectada } from "../agenda.js";
 import { comprimirImagem } from "../arquivos.js";
 import { avisarAdmins } from "../emails.js";
@@ -50,10 +50,18 @@ function blocoPerfil(m) {
           await atualizarMeuCadastro({ resumoDiario: e.target.checked });
           avisar(e.target.checked ? "Você vai receber o resumo do dia às 8h." : "Resumo diário desligado.");
         } }), "Receber o resumo do dia por e-mail às 8h (o que vence, o que está atrasado e as reuniões)"),
-      el("div", { class: "acoes" }, el("button", { onClick: async () => {
-        if (!nome.value.trim()) { avisar("Digite seu nome.", "erro"); return; }
-        await atualizarMeuCadastro({ nome: nome.value.trim() });
-        avisar("Nome salvo.");
+      el("div", { class: "acoes" }, el("button", { onClick: async (e) => {
+        const novo = nome.value.trim(), botao = e.currentTarget;
+        if (!novo) { avisar("Digite seu nome.", "erro"); return; }
+        botao.disabled = true;
+        try {
+          // As tarefas primeiro: se algo falhar no meio, o nome continua o antigo e é só salvar de novo
+          const n = await renomearPessoa(m.nome, novo);
+          await atualizarMeuCadastro({ nome: novo });
+          definirEu({ ...eu, nome: novo });
+          avisar(n ? `Nome salvo. ${n} tarefa(s) e compromisso(s) seus passaram para o nome novo.` : "Nome salvo.");
+        } catch (erro) { avisar(erro.message, "erro"); }
+        botao.disabled = false;
       } }, "Salvar nome"))));
 }
 

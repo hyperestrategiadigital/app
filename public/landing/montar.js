@@ -73,6 +73,16 @@ ${p.itens?.length ? `<ul>${p.itens.map((i) => `<li>${esc(i)}</li>`).join("")}</u
 <div class="fechar">${preco}${zap(esc(p.botao || "Quero saber mais"), "botao", p.mensagem)}</div>${ligadoForm ? `<a class="me-chama" href="#fale" data-interesse="${esc(nomeDe(p))}">Prefiro deixar meu contato</a>` : ""}</div>${img}</div></section>`;
   }).join("");
 
+  // Clientes: com depoimento vira citação; sem, entra na grade de logos
+  const deClientes = c.clientes.visivel === false ? [] : c.clientes.itens.filter((x) => x.nome?.trim());
+  const logo = (x) => { const i = imagem({ nome: x.nome, imagem: x.imagem }); return i ? `<span class="logo${x.escuro ? " escuro" : ""}">${i}</span>` : ""; };
+  const citacoes = deClientes.filter((x) => x.depoimento?.trim()), soLogos = deClientes.filter((x) => !x.depoimento?.trim());
+  const clientes = deClientes.length ? `<section class="clientes" id="clientes" data-edita="clientes"><div class="dentro"><h2>${texto(c.clientes.titulo)}</h2>${c.clientes.texto ? `<p>${texto(c.clientes.texto)}</p>` : ""}
+${citacoes.length ? `<div class="citacoes">${citacoes.map((x) => `<figure><blockquote>${texto(x.depoimento)}</blockquote><figcaption>${logo(x)}<span><b>${esc(x.autor || x.nome)}</b>${esc(x.autor ? [x.nome, x.servico].filter(Boolean).join(", ") : x.servico || "")}</span></figcaption></figure>`).join("")}</div>` : ""}
+${soLogos.length ? `<ul class="logos">${soLogos.map((x) => `<li>${logo(x)}<b>${esc(x.nome)}</b>${x.servico ? `<span>${esc(x.servico)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div></section>` : "";
+  const p0 = c.sobre.pessoa || {}, fotoPessoa = imagem({ nome: p0.nome || "Equipe Hyper", imagem: p0.imagem });
+  const pessoa = p0.nome || fotoPessoa ? `<div class="pessoa">${fotoPessoa}<span>${p0.nome ? `<b>${esc(p0.nome)}</b>` : ""}${esc(p0.papel)}</span></div>` : "";
+
   const ligadas = { servicos: c.servicos.visivel !== false && c.servicos.itens.length, sobre: c.sobre.visivel !== false, duvidas: c.duvidas.visivel !== false && c.duvidas.itens.length };
   const menu = [produtos.length && ["servicos-principais", "Serviços"], ligadas.sobre && ["como-trabalhamos", "Como trabalhamos"], ligadas.duvidas && ["duvidas", "Dúvidas"], ligadoForm && ["fale", "Contato"]]
     .filter(Boolean).map(([id, r]) => `<a href="#${id}">${r}</a>`).join("");
@@ -102,8 +112,9 @@ ${p.itens?.length ? `<ul>${p.itens.map((i) => `<li>${esc(i)}</li>`).join("")}</u
 <div class="chamada" data-edita="topo"><h1>${texto(c.topo.titulo)}</h1><div><p>${texto(c.topo.texto)}</p>${zap(esc(c.topo.botao), "botao", "")}</div></div>
 ${cartoes ? `<nav class="cartoes" id="servicos-principais" aria-label="Serviços em destaque">${cartoes}</nav>` : ""}</div></header>
 <main>${secoes}
+${clientes}
 ${ligadas.servicos ? `<section class="outros" data-edita="servicos"><div class="dentro"><h2>${texto(c.servicos.titulo)}</h2><ul>${c.servicos.itens.map((s) => `<li>${zap(`<b>${esc(s.nome)}</b><span>${esc(s.texto)}</span>`, "servico", `Oi! Vim pelo site da Hyper e quero saber mais sobre ${s.nome ? s.nome[0].toLowerCase() + s.nome.slice(1) : "os serviços"}.`)}</li>`).join("")}</ul></div></section>` : ""}
-${ligadas.sobre ? `<section class="sobre" id="como-trabalhamos" data-edita="sobre"><div class="dentro"><div><h2>${texto(c.sobre.titulo)}</h2><p>${texto(c.sobre.texto)}</p></div><ol>${c.sobre.etapas.map((e) => `<li><b>${esc(e.nome)}</b><span>${esc(e.texto)}</span></li>`).join("")}</ol></div></section>` : ""}
+${ligadas.sobre ? `<section class="sobre" id="como-trabalhamos" data-edita="sobre"><div class="dentro"><div><h2>${texto(c.sobre.titulo)}</h2><p>${texto(c.sobre.texto)}</p>${pessoa}</div><ol>${c.sobre.etapas.map((e) => `<li><b>${esc(e.nome)}</b><span>${esc(e.texto)}</span></li>`).join("")}</ol></div></section>` : ""}
 ${ligadas.duvidas ? `<section class="duvidas" id="duvidas" data-edita="duvidas"><div class="dentro"><h2>${texto(c.duvidas.titulo)}</h2><div>${c.duvidas.itens.map((d) => `<details><summary>${esc(d.pergunta)}</summary><p>${texto(d.resposta)}</p></details>`).join("")}</div></div></section>` : ""}</main>
 <footer class="final"><div class="dentro"><div class="convite${formulario ? " com-ficha" : ""}"><div data-edita="final"><h2>${texto(c.final.titulo)}</h2><p>${texto(c.final.texto)}</p>${zap(esc(c.final.botao), "botao", "")}</div>${formulario}</div>
 <div class="rodape" data-edita="contato"><span>Hyper | Marketing Digital</span><nav class="redes" aria-label="Redes sociais">${perfis.map(([rede, base, u]) => `<a href="${base}${encodeURIComponent(u)}" target="_blank" rel="noopener" aria-label="${rede} @${esc(u)}" title="${rede} @${esc(u)}">${icone(rede)}</a>`).join("")}${`<a href="${esc(linkWhatsapp(c.contato, ""))}" target="_blank" rel="noopener" aria-label="WhatsApp${usuarioZap ? ` @${esc(usuarioZap)}` : ""}" title="WhatsApp${usuarioZap ? ` @${esc(usuarioZap)}` : ""}">${icone("WhatsApp")}</a>`}</nav>${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : ""}<a href="/privacidade/">Política de privacidade</a>${temRastreio(c) ? '<button type="button" class="abrir-cookies">Preferências de cookies</button>' : ""}${c.contato.mostrarStudio !== false ? '<a class="entrar" href="/studio/">Entrar no Hyper Studio</a>' : ""}</div></div></footer>

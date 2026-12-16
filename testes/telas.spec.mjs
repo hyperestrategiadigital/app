@@ -38,6 +38,9 @@ async function abrir(page, { usuario, membros, semMenu = false, extra = null } =
   return abrirDepois(page, { membros, semMenu, erros, extra });
 }
 
+/** Janela do post: troca de aba (Post, Texto ou Tarefa). */
+const abaPost = (page, nome) => page.locator(".modal").last().locator(".abas-form").getByRole("tab", { name: nome }).click();
+
 async function rotearMocks(page) {
   await page.route("**/*", (route) => {
     const nome = route.request().url().split("/").pop();
@@ -694,6 +697,7 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
   await page.getByLabel("Adicionar serviço").dispatchEvent("change");
   await expect(page.locator(".item-orcamento")).toHaveCount(2);
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
   const novo = await page.evaluate(() => Object.values(window.__store["espacos/hyper/orcamentos"]).find((o) => !o.modelo && o.titulo === "Proposta aprovada" && o.status === "rascunho"));
   expect(novo).toMatchObject({ para: "", modelo: false });
   // Orçamento novo: a busca troca o item inicial em vez de somar
@@ -703,6 +707,7 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
   await expect(page.locator(".item-orcamento")).toHaveCount(1);
   await expect(page.getByLabel("Preço (R$)").first()).toHaveValue("90");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
   // Serviços: mudou e saiu sem salvar → salva sozinho
   await page.goto("/studio/#/financeiro/configurar");
   const primeiro = page.locator(".item-config").first();
@@ -939,7 +944,7 @@ test("portal do cliente: só as marcas dele, aprova, pede ajuste e sugere post",
   await page.locator(".portal-post", { hasText: "Post para aprovar" }).getByRole("button", { name: /Aprovar/ }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pa.statusConteudo)).toBe("aprovado");
 
-  await page.locator(".portal-post", { hasText: "Post com ajuste" }).getByRole("button", { name: "Pedir ajuste" }).click();
+  await page.locator(".portal-post", { hasText: "Post com ajuste" }).getByRole("button", { name: "Pedir revisão" }).click();
   await page.fill("#f-comentario", "Trocar a foto");
   await page.click(".modal button[type=submit]");
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pc.aprovacaoCliente?.comentario)).toBe("Trocar a foto");
@@ -1063,6 +1068,7 @@ test("post novo: formatos novos, nasce como extra e Criar copy preenche a copy e
   await expect(page.locator("#f-extra")).toBeChecked();
   await page.selectOption("#f-clienteId", "loja");
   await page.fill("#f-titulo", "Post com IA");
+  await abaPost(page, "Texto");
   await page.getByRole("button", { name: "✨ Criar copy" }).click();
   const janela = page.locator(".modal").last();
   await expect(janela).toContainText("Ficha da marca para a IA");
@@ -1160,7 +1166,9 @@ test("Enviar para aprovação à vista: no post (link só dele, salva antes) e n
   await page.evaluate(async () => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", "solto")); });
   const barra = page.locator(".modal .barra-aprovacao");
   await expect(barra).toContainText("o cliente aprova o tema e o roteiro");
+  await abaPost(page, "Texto");
   await page.locator(".modal #f-roteiro").fill("Roteiro revisado");
+  await abaPost(page, "Post");
   await barra.getByRole("button", { name: "🔗 Enviar para aprovação" }).click();
   await expect(page.locator(".modal").last()).toContainText("Link de aprovação");
   const link = await page.evaluate(() => Object.entries(window.__store["espacos/hyper/aprovacoes"]).map(([id, a]) => ({ id, ...a }))[0]);
@@ -1308,11 +1316,13 @@ test("Ajustes: menus configuráveis aparecem no card; prazo automático, pilar, 
   await expect(page.locator("#f-prazo")).toHaveValue(dia(6)); // 4 dias antes (configurado)
   expect(await page.locator("#f-pilar option").allTextContents()).toEqual(["—", "Educativo", "Oferta"]);
   await page.selectOption("#f-pilar", "Oferta");
+  await abaPost(page, "Texto");
   await page.getByRole("button", { name: "Montar briefing" }).click();
   await page.locator(".modal").last().locator("#f-assunto").fill("Aula experimental");
   await page.locator(".modal").last().locator("#f-cta").fill("Chamar no WhatsApp");
   await page.locator(".modal").last().locator("button[type=submit]").click();
   await expect(page.locator("#f-roteiro")).toHaveValue(/Assunto: Aula experimental[\s\S]*Chamada para ação: Chamar no WhatsApp/);
+  await abaPost(page, "Post");
   await page.fill("#f-titulo", "Post com pilar");
   await page.locator(".modal button[type=submit]").click();
   await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/tarefas"]).find((t) => t.titulo === "Post com pilar")?.pilar)).toBe("Oferta");
@@ -1367,9 +1377,11 @@ test("pedido de copy certo para cada formato, vídeo já gravado, anúncio, exem
   await page.getByRole("menuitem", { name: /Post/ }).click();
   await expect(page.locator("#f-objetivo option")).toHaveText(["—", "Reconhecimento", "Consideração", "Conversão", "Relacionamento"]);
   await page.selectOption("#f-formato", "Vídeo");
+  await abaPost(page, "Texto");
   await page.locator("#f-videoGravado").check();
   await expect(page.locator("#f-transcricao")).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
   // Tarefa comum: campo Texto com "Criar texto"
   await page.getByRole("button", { name: /\+ Novo/ }).click();
   await page.getByRole("menuitem", { name: /Tarefa/ }).click();
@@ -1399,6 +1411,7 @@ test("campanha: agrupa peças na ficha, aparece no post e entra no pedido de cop
   // O post avisa que o briefing da campanha já vai junto; e a janela da IA não pede briefing de novo
   await expect(page.locator(".modal .form-nota")).toContainText("O briefing da campanha");
   await page.fill("#f-titulo", "Cestas de Natal");
+  await abaPost(page, "Texto");
   await page.getByRole("button", { name: "✨ Criar copy" }).click();
   await expect(page.locator(".modal").last().locator(".faixa-info")).toContainText('Vai junto o briefing da campanha "Natal da Loja"');
   await expect(page.locator(".modal").last().locator(".faixa-alerta", { hasText: "Sem briefing" })).toHaveCount(0);
@@ -2183,4 +2196,159 @@ test("política de privacidade: abre pela landing e cabe no celular", async ({ p
   await expect(page.locator("h1")).toHaveText("Política de privacidade");
   await expect(page.locator(".politica")).toContainText("Não usamos cookies de anúncios");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+/* ---------------- Melhorias de uso (dezembro de 2026) ---------------- */
+test("janela com texto não salvo pergunta antes de fechar (Esc, fora, ✕ e Cancelar)", async ({ page }) => {
+  const erros = await abrir(page);
+  const copia = () => page.evaluate(() => window.__store["espacos/hyper/tarefas"].p1.copy);
+  await page.goto("/studio/#/tarefa/p1");
+  const janela = page.locator(".modal").first();
+  await expect(janela).toBeVisible();
+  await page.keyboard.press("Escape"); // nada mexido: fecha direto
+  await expect(page.locator(".modal")).toHaveCount(0);
+  await page.goto("/studio/#/tarefa/p1");
+  await abaPost(page, "Texto");
+  await page.fill("#f-copy", "Texto que não pode se perder");
+  const continuar = page.getByRole("button", { name: "Continuar editando" });
+  for (const tentar of [() => page.keyboard.press("Escape"), () => page.mouse.click(5, 300), () => janela.getByRole("button", { name: "Fechar" }).click(), () => janela.getByRole("button", { name: "Cancelar" }).click()]) {
+    await tentar();
+    await continuar.click();
+    await expect(page.locator("#f-copy")).toHaveValue("Texto que não pode se perder");
+  }
+  await janela.getByRole("button", { name: "Salvar" }).click(); // salvar não pergunta
+  await expect(page.locator(".modal")).toHaveCount(0);
+  expect(await copia()).toBe("Texto que não pode se perder");
+  await page.goto("/studio/#/hoje");
+  await page.goto("/studio/#/tarefa/p1");
+  await abaPost(page, "Texto");
+  await page.fill("#f-copy", "Rascunho");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+  expect(await copia()).toBe("Texto que não pode se perder");
+  expect(erros).toEqual([]);
+});
+
+test("post em três abas: campo obrigatório vazio leva para a aba dele; tarefa comum não tem abas", async ({ page }) => {
+  await abrir(page);
+  await page.goto("/studio/#/tarefa/p1");
+  await page.fill("#f-titulo", "");
+  await abaPost(page, "Tarefa");
+  await expect(page.locator("#f-titulo")).toBeHidden();
+  await page.locator(".modal").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.locator("#f-titulo")).toBeVisible();
+  await page.fill("#f-titulo", "Com título");
+  await page.locator(".modal").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+  await page.goto("/studio/#/hoje");
+  await page.goto("/studio/#/tarefa/t1");
+  await expect(page.locator("#f-prazo")).toBeVisible();
+  await expect(page.locator(".abas-form")).toBeHidden();
+});
+
+test("mudar o nome em Minha conta leva junto tarefas, compromissos, rotinas e o arquivo", async ({ page }) => {
+  const membros = { hyper: { nome: "Nome Antigo", email: "hyper@exemplo.com", papel: "admin", status: "ativo" }, bia: { nome: "Bia Exemplo", email: "bia@exemplo.com", papel: "basico", permissoes: ["conteudo"], status: "ativo" } };
+  const erros = await abrir(page, { membros, extra: {
+    tarefas: { m1: { titulo: "Minha", tipo: "Outro", status: "a_fazer", prazo: dia(0), responsavel: "Nome Antigo", checklist: [] }, m2: { titulo: "Da Bia", tipo: "Outro", status: "a_fazer", prazo: dia(0), responsavel: "Bia Exemplo", checklist: [] } },
+    tarefasArquivo: { a1: { titulo: "Velha", tipo: "Outro", status: "concluido", responsavel: "Nome Antigo" } },
+    compromissos: { c1: { titulo: "Reunião", data: dia(1), participantes: ["Nome Antigo", "Bia Exemplo"], criadoPor: "Nome Antigo" } },
+    recorrencias: { r1: { titulo: "Rotina", modelo: "livre", frequencia: "mensal", diaMes: 28, responsavel: "Nome Antigo", ativa: false } }
+  } });
+  await page.goto("/studio/#/conta");
+  await page.fill("#conta-nome", "Bia Exemplo");
+  await page.getByRole("button", { name: "Salvar nome" }).click();
+  await expect(page.locator(".aviso").last()).toContainText("Já existe alguém");
+  await page.fill("#conta-nome", "Nome Novo");
+  await page.getByRole("button", { name: "Salvar nome" }).click();
+  await expect(page.locator(".aviso").last()).toContainText("Nome salvo.");
+  const s = await page.evaluate(() => window.__store);
+  expect(s[`${E}/tarefas`].m1.responsavel).toBe("Nome Novo");
+  expect(s[`${E}/tarefas`].m2.responsavel).toBe("Bia Exemplo");
+  expect(s[`${E}/tarefasArquivo`].a1.responsavel).toBe("Nome Novo");
+  expect(s[`${E}/compromissos`].c1).toMatchObject({ participantes: ["Nome Novo", "Bia Exemplo"], criadoPor: "Nome Novo", titulo: "Reunião" });
+  expect(s[`${E}/recorrencias`].r1.responsavel).toBe("Nome Novo");
+  expect(s[`${E}/membros`].hyper).toMatchObject({ nome: "Nome Novo", papel: "admin", email: "hyper@exemplo.com" });
+  await page.goto("/studio/#/hoje");
+  await page.getByRole("tab", { name: "Minhas" }).click();
+  await expect(page.locator("#conteudo")).toContainText("Minha");
+  await expect(page.locator("#conteudo")).not.toContainText("Da Bia");
+  expect(erros).toEqual([]);
+});
+
+test("Hoje já conta a mensalidade do mês sem abrir o Financeiro; no celular, as partes começam fechadas", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await abrir(page);
+  await expect.poll(() => page.evaluate((m) => window.__store["espacos/hyper/financeiro"]?.[`mens-grupo-${m}`]?.valor, MES)).toBe(2000);
+  const receber = page.locator("details.parte-hoje", { hasText: "A receber este mês" });
+  await expect(receber).not.toHaveAttribute("open");
+  await receber.locator("summary").click();
+  await expect(receber).toContainText("2.000,00");
+  await page.reload();
+  await expect(receber).toHaveAttribute("open"); // a escolha fica
+});
+
+test("portal: revisão com a legenda editada vira aprovação com sugestão e a equipe decide em Pendências", async ({ page, context }) => {
+  const membros = { cli: { nome: "Cliente Exemplo", email: "cli@exemplo.com", papel: "cliente", acessoClientes: "alguns", clientes: ["loja"], status: "ativo" }, hyper: { nome: "Hyper Exemplo", email: "hyper@exemplo.com", papel: "admin", status: "ativo" } };
+  await abrir(page, { usuario: { uid: "cli", email: "cli@exemplo.com", displayName: "Cliente Exemplo" }, membros, extra: { tarefas: {
+    pa: { titulo: "Post para aprovar", tipo: "Conteúdo", clienteId: "loja", status: "andamento", statusConteudo: "aprovacao", formato: "Estático", rede: "Instagram", dataPublicacao: dia(3), copy: "Legenda da equipe", checklist: [] } } }, semMenu: true });
+  await page.locator(".portal-post", { hasText: "Post para aprovar" }).getByRole("button", { name: "Pedir revisão" }).click();
+  await page.getByRole("button", { name: "Enviar revisão" }).click();
+  await expect(page.locator(".aviso").last()).toContainText("edite a legenda");
+  await page.fill("#f-legenda", "Legenda do cliente");
+  await page.getByRole("button", { name: "Enviar revisão" }).click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+  const post = await page.evaluate(() => JSON.parse(localStorage.getItem("fake-fs-store"))["espacos/hyper/tarefas"].pa);
+  expect(post).toMatchObject({ statusConteudo: "aprovado", copy: "Legenda da equipe", respostaCliente: { status: "aprovado", copyNova: "Legenda do cliente", nome: "Cliente Exemplo" } });
+  // Nem leads nem o site aparecem para o cliente
+  for (const rota of ["leads", "site"]) { await page.goto(`/studio/#/${rota}`); await expect(page.locator(".leads, .tela-site")).toHaveCount(0); }
+  await expect(page.locator("#menu")).not.toContainText("Leads");
+  const equipe = await context.newPage();
+  await abrir(equipe);
+  await equipe.locator(".numero-pendencias").click();
+  await expect(equipe.locator(".comparar-legendas")).toContainText("Legenda do cliente");
+  await equipe.getByRole("button", { name: "Usar a do cliente" }).click();
+  await expect.poll(() => equipe.evaluate(() => window.__store["espacos/hyper/tarefas"].pa.copy)).toBe("Legenda do cliente");
+});
+
+test("Site: clientes e a pessoa vêm do Studio, viram logo ou citação, e nada vai ao ar sem publicar", async ({ page, context }) => {
+  const ponto = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const membros = { hyper: { nome: "Pessoa Exemplo", email: "hyper@exemplo.com", papel: "admin", status: "ativo", foto: ponto } };
+  const erros = await abrir(page, { membros, extra: { clientes: { loja: { nome: "Loja Exemplo", ativo: true, cor: "#C98A00", logo: ponto }, grupo: { nome: "Grupo Exemplo", ativo: true, cor: "#16626A" } } } });
+  await page.goto("/studio/#/site");
+  const previa = page.frameLocator(".site-moldura iframe");
+  await expect(previa.locator("h1")).toBeVisible();
+  await expect(previa.locator("#clientes")).toHaveCount(0);
+  await page.locator('[data-bloco="clientes"] > summary').click();
+  await page.getByRole("button", { name: "Escolher dos clientes do Studio" }).click();
+  const escolha = page.locator(".site-escolha label");
+  await expect(escolha.first()).toContainText("Loja Exemplo"); // com logo vem primeiro
+  await expect(escolha.first()).toContainText("confirme antes");
+  await escolha.first().locator("input").check();
+  await page.getByRole("button", { name: "Pôr na página" }).click();
+  await expect(previa.locator("#clientes .logos li")).toContainText("Loja Exemplo");
+  await expect(previa.locator("#clientes .logos img")).toHaveAttribute("src", /^data:image/);
+  await page.getByLabel("Depoimento (palavras do cliente)").fill("Frase de exemplo.");
+  await page.getByLabel("Quem disse").fill("Pessoa Cliente");
+  await expect(previa.locator("#clientes blockquote")).toHaveText("Frase de exemplo.");
+  await expect(previa.locator("#clientes .logos")).toHaveCount(0);
+  await page.locator('[data-bloco="sobre"] > summary').click();
+  await page.getByRole("button", { name: "Usar o meu perfil do Studio" }).click();
+  await page.locator(".site-escolha button", { hasText: "Pessoa Exemplo" }).click();
+  await expect(previa.locator(".pessoa")).toContainText("Pessoa Exemplo");
+  await expect(previa.locator(".pessoa img")).toHaveAttribute("src", /^data:image/);
+  await expect(page.locator(".site-situacao")).toContainText("Rascunho salvo");
+  expect((await siteNoBanco(page)).publicado).toBeUndefined();
+  await page.locator(".site-barra").getByRole("button", { name: "Publicar" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.locator(".site-situacao")).toContainText("Tudo publicado");
+  const site = await siteNoBanco(page);
+  for (const id of JSON.parse(site.rascunho.conteudo).clientes.itens.map((i) => i.imagem)) expect(site[id]?.dados).toMatch(/^data:image/); // a faxina não apaga as usadas
+  const visita = await context.newPage();
+  await rotearLanding(visita, site);
+  await visita.goto("/");
+  await expect(visita.locator("#clientes figcaption img")).toHaveAttribute("src", /^data:image/);
+  await visita.setViewportSize({ width: 360, height: 740 });
+  expect(await visita.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(erros).toEqual([]);
 });

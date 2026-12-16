@@ -437,6 +437,27 @@ export async function gravarEmLote(col, itens, aoProgredir) {
   }
 }
 
+/**
+ * A pessoa mudou de nome: as tarefas, os compromissos e as rotinas guardam o nome, então trocam junto.
+ * Cada um muda o que pode (o arquivo e as rotinas são só do administrador). Devolve quantos itens mudaram.
+ */
+export async function renomearPessoa(antigo, novo) {
+  if (!antigo || antigo === novo) return 0;
+  if (dados.membros.some((m) => m.id !== eu.uid && m.nome === novo)) throw new Error(`Já existe alguém com o nome "${novo}". Use um sobrenome para diferenciar.`);
+  const trocar = (n) => (n === antigo ? novo : n);
+  const grupos = [["tarefas", dados.tarefas], ["compromissos", dados.compromissos]];
+  if (ehAdmin()) { await carregarArquivo(); grupos.push(["tarefasArquivo", dados.tarefasArquivo], ["recorrencias", dados.recorrencias]); }
+  let total = 0;
+  for (const [col, lista] of grupos) {
+    const itens = lista.filter((x) => x.responsavel === antigo || x.criadoPor === antigo || (x.participantes || []).includes(antigo)).map(({ arquivada, ...x }) => ({ ...x,
+      ...(x.responsavel ? { responsavel: trocar(x.responsavel) } : {}), ...(x.criadoPor ? { criadoPor: trocar(x.criadoPor) } : {}),
+      ...(x.participantes ? { participantes: x.participantes.map(trocar) } : {}) }));
+    if (itens.length) await gravarEmLote(col, itens);
+    total += itens.length;
+  }
+  return total;
+}
+
 /* ---------------- Arquivo de tarefas antigas ---------------- */
 
 const DIAS_ARQUIVO = 90;

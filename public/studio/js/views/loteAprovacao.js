@@ -102,5 +102,5 @@ export function abrirLoteAprovacao({ clienteId = "", marcaId = "" } = {}) {
   }
 
   desenhar();
-  fechar = abrirModal("Material para aprovação", el("div", {}, corpo, rodape), { largo: true });
+  fechar = abrirModal("Material para aprovação", el("div", {}, corpo, rodape), { largo: true, protege: true });
 }

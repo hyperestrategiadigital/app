@@ -37,6 +37,8 @@ export const PADRAO = {
       botao: "Quero meu site", mensagem: "Oi! Vim pelo site da Hyper e quero saber mais sobre a landing page personalizada."
     }
   ],
+  // Clientes da Hyper: preenchido pelo painel (o repositório é público). Sem itens, a parte não aparece
+  clientes: { visivel: true, titulo: "Quem já trabalha com a Hyper", texto: "", itens: [] },
   servicos: {
     visivel: true, titulo: "Outros serviços da Hyper",
     itens: [
@@ -55,7 +57,8 @@ export const PADRAO = {
       { nome: "Planejamento", texto: "Definimos o caminho e o que entra primeiro." },
       { nome: "Execução", texto: "Produzimos e colocamos no ar." },
       { nome: "Otimização", texto: "Analisamos o resultado e melhoramos." }
-    ]
+    ],
+    pessoa: { nome: "", papel: "", imagem: "" }
   },
   duvidas: {
     visivel: true, titulo: "Dúvidas comuns",

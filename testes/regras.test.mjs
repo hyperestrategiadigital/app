@@ -326,7 +326,12 @@ test("cliente: aprova ou pede ajuste só em post em aprovação e sugere posts c
   await assertFails(updateDoc(doc(db, `${E}/tarefas/pc1`), { statusConteudo: "publicado", status: "concluido" }));
   await assertSucceeds(updateDoc(doc(db, `${E}/tarefas/pc1`), aprovar));
   await assertFails(updateDoc(doc(db, `${E}/tarefas/pc3`), aprovar)); // não estava em aprovação
-  await assertSucceeds(updateDoc(doc(db, `${E}/tarefas/pc2`), { statusConteudo: "producao", status: "andamento", aprovacaoCliente: { decisao: "ajuste", comentario: "Trocar a foto" }, atualizadoEm: 1 }));
+  // A resposta com a legenda editada vai como sugestão; a copy do post o cliente não muda
+  const revisao = { statusConteudo: "aprovado", status: "andamento", respostaCliente: { status: "aprovado", comentario: "", copyNova: "Minha legenda", nome: "cli", em: 1 } };
+  await assertFails(updateDoc(doc(db, `${E}/tarefas/pc2`), { ...revisao, copy: "Minha legenda" }));
+  await assertFails(updateDoc(doc(db, `${E}/tarefas/pc2`), { ...revisao, respostaCliente: { ...revisao.respostaCliente, outro: 1 } }));
+  await assertFails(updateDoc(doc(db, `${E}/tarefas/pc2`), { ...revisao, respostaCliente: { ...revisao.respostaCliente, copyNova: "x".repeat(5001) } }));
+  await assertSucceeds(updateDoc(doc(db, `${E}/tarefas/pc2`), { statusConteudo: "producao", status: "andamento", aprovacaoCliente: { decisao: "ajuste", comentario: "Trocar a foto" }, respostaCliente: { status: "ajuste", comentario: "Trocar a foto", copyNova: "Outra", nome: "cli", em: 1 }, atualizadoEm: 1 }));
   await assertSucceeds(setDoc(doc(db, `${E}/tarefas/pc1/atividade/x1`), { tipo: "comentario", texto: "Ajuste", uid: "cli", nome: "cli", em: 1, mencoes: [] }));
   const ideia = { tipo: "Conteúdo", clienteId: "c1", marcaId: "m1", titulo: "Ideia", dataPublicacao: "", prazo: "", formato: "Reels", rede: "Instagram", copy: "", notas: "", statusConteudo: "ideia", status: "a_fazer", responsavel: "", sugeridoPeloCliente: "cli", criadoEm: 1 };
   await assertSucceeds(setDoc(doc(db, `${E}/tarefas/novo1`), ideia));

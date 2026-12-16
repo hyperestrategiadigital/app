@@ -72,6 +72,7 @@ function opcoesClientesCom(clienteId) {
   return opcoes;
 }
 
+const naAba = (aba, bloco) => { if (bloco) bloco.dataset.aba = aba; return bloco; };
 export function abrirTarefa(tarefa = {}) {
   const editando = !!tarefa.id;
   const conteudo = (v) => v.tipo === TIPO_CONTEUDO;
@@ -86,47 +87,47 @@ export function abrirTarefa(tarefa = {}) {
     valores.prazo = prazoDoPost(valores.dataPublicacao, valores.formato || FORMATO_PADRAO, hojeISO());
   const pilaresDaConta = (v) => pilaresDe(identidade(v.clienteId, v.marcaId || undefined));
   const campos = [
-    { nome: "titulo", rotulo: "Tarefa / tema do post", obrigatorio: true, dica: "Ex.: Black Week — plano anual" },
-    { nome: "status", rotulo: "Status", tipo: "botoes", opcoes: STATUS_TAREFA, padrao: "a_fazer", mostrarSe: (v) => !conteudo(v) },
-    { nome: "statusConteudo", rotulo: "Etapa do post", tipo: "botoes", opcoes: STATUS_CONTEUDO, padrao: "ideia", mostrarSe: conteudo },
-    { nome: "clienteId", rotulo: "Cliente", tipo: "select", opcoes: opcoesClientesCom(tarefa.clienteId), largura: "metade" },
-    { nome: "tipo", rotulo: "Tipo", tipo: "select", opcoes: comAtual(TIPOS_TAREFA, tarefa.tipo), largura: "metade" },
-    { nome: "marcaId", rotulo: "Marca", tipo: "select", largura: "metade",
+    { aba: "post", nome: "titulo", rotulo: "Tarefa / tema do post", obrigatorio: true, dica: "Ex.: Black Week — plano anual" },
+    { aba: "post", nome: "status", rotulo: "Status", tipo: "botoes", opcoes: STATUS_TAREFA, padrao: "a_fazer", mostrarSe: (v) => !conteudo(v) },
+    { aba: "post", nome: "statusConteudo", rotulo: "Etapa do post", tipo: "botoes", opcoes: STATUS_CONTEUDO, padrao: "ideia", mostrarSe: conteudo },
+    { aba: "post", nome: "clienteId", rotulo: "Cliente", tipo: "select", opcoes: opcoesClientesCom(tarefa.clienteId), largura: "metade" },
+    { aba: "post", nome: "tipo", rotulo: "Tipo", tipo: "select", opcoes: comAtual(TIPOS_TAREFA, tarefa.tipo), largura: "metade" },
+    { aba: "post", nome: "marcaId", rotulo: "Marca", tipo: "select", largura: "metade",
       opcoesDe: (v) => [...marcasDo(v.clienteId).map((m) => [m.id, m.nome]), ["", `${porId("clientes", v.clienteId)?.nome || "Grupo"} (institucional)`]],
       mostrarSe: (v) => marcasDo(v.clienteId).length > 0 },
     // Campanha junto de cliente e marca: define o contexto do post (o briefing dela vai no pedido da copy)
-    { nome: "campanhaId", rotulo: "Campanha", tipo: "select", largura: "metade",
+    { aba: "post", nome: "campanhaId", rotulo: "Campanha", tipo: "select", largura: "metade",
       opcoesDe: (v) => [["", "—"], ...campanhasDo(v.clienteId, v.marcaId || "").filter((c) => c.ativa !== false || c.id === tarefa.campanhaId).map((c) => [c.id, c.nome])],
       mostrarSe: (v) => !!v.clienteId && (campanhasDo(v.clienteId, v.marcaId || "").length > 0 || !!tarefa.campanhaId) },
 
-    { tipo: "secao", rotulo: "Post (aparece no calendário de conteúdo)", mostrarSe: conteudo },
-    { nome: "formato", rotulo: "Formato", tipo: "select", opcoes: comAtual(FORMATOS, tarefa.formato), padrao: FORMATO_PADRAO, largura: "metade", mostrarSe: conteudo },
-    { nome: "rede", rotulo: "Rede", tipo: "select", opcoes: comAtual(REDES, tarefa.rede), padrao: REDES[0] || "Instagram", largura: "metade", mostrarSe: conteudo },
-    { nome: "dataPublicacao", rotulo: "Data de publicação", tipo: "date", padrao: tarefa.prazo || hojeISO(), obrigatorio: true, largura: "metade", mostrarSe: conteudo },
-    { nome: "hora", rotulo: "Horário", tipo: "time", largura: "metade", mostrarSe: conteudo },
-    { nome: "objetivo", rotulo: "Objetivo (etapa do funil)", tipo: "select", largura: "metade", mostrarSe: conteudo,
+    { aba: "post", tipo: "secao", rotulo: "Post (aparece no calendário de conteúdo)", mostrarSe: conteudo },
+    { aba: "post", nome: "formato", rotulo: "Formato", tipo: "select", opcoes: comAtual(FORMATOS, tarefa.formato), padrao: FORMATO_PADRAO, largura: "metade", mostrarSe: conteudo },
+    { aba: "post", nome: "rede", rotulo: "Rede", tipo: "select", opcoes: comAtual(REDES, tarefa.rede), padrao: REDES[0] || "Instagram", largura: "metade", mostrarSe: conteudo },
+    { aba: "post", nome: "dataPublicacao", rotulo: "Data de publicação", tipo: "date", padrao: tarefa.prazo || hojeISO(), obrigatorio: true, largura: "metade", mostrarSe: conteudo },
+    { aba: "post", nome: "hora", rotulo: "Horário", tipo: "time", largura: "metade", mostrarSe: conteudo },
+    { aba: "post", nome: "objetivo", rotulo: "Objetivo (etapa do funil)", tipo: "select", largura: "metade", mostrarSe: conteudo,
       opcoes: [["", "—"], ...OBJETIVOS, ...(tarefa.objetivo && !OBJETIVOS.some(([v]) => v === tarefa.objetivo) ? [[tarefa.objetivo, tarefa.objetivo]] : [])] },
-    { nome: "pilar", rotulo: "Pilar de conteúdo", tipo: "select", largura: "metade",
+    { aba: "post", nome: "pilar", rotulo: "Pilar de conteúdo", tipo: "select", largura: "metade",
       opcoesDe: (v) => [["", "—"], ...comAtual(pilaresDaConta(v), tarefa.pilar).map((p) => [p, p])], mostrarSe: (v) => conteudo(v) && (pilaresDaConta(v).length > 0 || !!tarefa.pilar) },
-    { nome: "avisoCampanha", tipo: "nota", rotulo: "◆ O briefing da campanha (objetivo, mensagem, condições, chamada e briefing) já vai no pedido da copy. Aqui embaixo, escreva só o que é deste post: o ângulo, o produto, o detalhe.",
+    { aba: "texto", nome: "avisoCampanha", tipo: "nota", rotulo: "◆ O briefing da campanha (objetivo, mensagem, condições, chamada e briefing) já vai no pedido da copy. Aqui embaixo, escreva só o que é deste post: o ângulo, o produto, o detalhe.",
       mostrarSe: (v) => conteudo(v) && !!v.campanhaId },
-    { nome: "roteiro", rotulo: "Briefing (a ideia do post)", tipo: "textarea", linhas: 3, dica: "O que o post precisa dizer: assunto, oferta, dados, referências…", mostrarSe: conteudo },
-    { nome: "videoGravado", rotulo: "O vídeo já foi gravado (a copy sai da transcrição, sem roteiro)", tipo: "checkbox", mostrarSe: (v) => conteudo(v) && v.formato === FORMATO_VIDEO },
-    { nome: "transcricao", rotulo: "Transcrição do vídeo", tipo: "textarea", linhas: 4, dica: "Cole o que foi falado no vídeo", mostrarSe: (v) => conteudo(v) && v.formato === FORMATO_VIDEO && v.videoGravado },
-    { nome: "textoArte", rotulo: "Roteiro / texto da arte", tipo: "textarea", linhas: 4, dica: "Roteiro do vídeo, lâminas do carrossel, telas dos stories ou o texto da arte", mostrarSe: conteudo },
-    { nome: "copy", rotulo: "Copy / legenda final", tipo: "textarea", linhas: 5, dica: "Clique em \"✨ Criar copy\" ou escreva aqui", mostrarSe: conteudo },
-    { nome: "exemplo", rotulo: "★ Usar esta copy como exemplo da marca para a IA", tipo: "checkbox", mostrarSe: conteudo },
-    { nome: "extra", rotulo: "Post extra: aparece solto nas tarefas, fora do \"Produzir semana\"", tipo: "checkbox", mostrarSe: conteudo },
+    { aba: "texto", nome: "roteiro", rotulo: "Briefing (a ideia do post)", tipo: "textarea", linhas: 3, dica: "O que o post precisa dizer: assunto, oferta, dados, referências…", mostrarSe: conteudo },
+    { aba: "texto", nome: "videoGravado", rotulo: "O vídeo já foi gravado (a copy sai da transcrição, sem roteiro)", tipo: "checkbox", mostrarSe: (v) => conteudo(v) && v.formato === FORMATO_VIDEO },
+    { aba: "texto", nome: "transcricao", rotulo: "Transcrição do vídeo", tipo: "textarea", linhas: 4, dica: "Cole o que foi falado no vídeo", mostrarSe: (v) => conteudo(v) && v.formato === FORMATO_VIDEO && v.videoGravado },
+    { aba: "texto", nome: "textoArte", rotulo: "Roteiro / texto da arte", tipo: "textarea", linhas: 4, dica: "Roteiro do vídeo, lâminas do carrossel, telas dos stories ou o texto da arte", mostrarSe: conteudo },
+    { aba: "texto", nome: "copy", rotulo: "Copy / legenda final", tipo: "textarea", linhas: 5, dica: "Clique em \"✨ Criar copy\" ou escreva aqui", mostrarSe: conteudo },
+    { aba: "texto", nome: "exemplo", rotulo: "★ Usar esta copy como exemplo da marca para a IA", tipo: "checkbox", mostrarSe: conteudo },
     { nome: "texto", rotulo: "Texto (apresentação, e-book, página, mensagem…)", tipo: "textarea", linhas: 5, dica: "Clique em \"✨ Criar texto\" ou escreva aqui",
       mostrarSe: (v) => !conteudo(v) && !["Tráfego pago", TIPO_FINANCEIRO, "Reunião"].includes(v.tipo) },
 
-    { tipo: "secao", rotulo: "Tarefa" },
-    { nome: "responsavel", rotulo: "Responsável", tipo: "select", opcoes: opcoesResponsaveis(tarefa.responsavel), padrao: responsavelPadrao(), largura: "metade" },
-    { nome: "prazo", rotulo: "Prazo de entrega", tipo: "date", padrao: hojeISO(), largura: "metade" },
-    { nome: "checklist", rotulo: "Checklist", tipo: "checklist" },
-    { nome: "linkCanva", rotulo: "Link do Canva (criativo)", dica: "https://www.canva.com/design/...", largura: "metade" },
-    { nome: "linkDrive", rotulo: "Link do Drive", dica: "https://drive.google.com/...", largura: "metade" },
-    { nome: "notas", rotulo: "Observações", tipo: "textarea", linhas: 2 }
+    { aba: "tarefa", tipo: "secao", rotulo: "Tarefa" },
+    { aba: "tarefa", nome: "responsavel", rotulo: "Responsável", tipo: "select", opcoes: opcoesResponsaveis(tarefa.responsavel), padrao: responsavelPadrao(), largura: "metade" },
+    { aba: "tarefa", nome: "prazo", rotulo: "Prazo de entrega", tipo: "date", padrao: hojeISO(), largura: "metade" },
+    { aba: "tarefa", nome: "extra", rotulo: "Post extra: aparece solto nas tarefas, fora do \"Produzir semana\"", tipo: "checkbox", mostrarSe: conteudo },
+    { aba: "tarefa", nome: "checklist", rotulo: "Checklist", tipo: "checklist" },
+    { aba: "tarefa", nome: "linkCanva", rotulo: "Link do Canva (criativo)", dica: "https://www.canva.com/design/...", largura: "metade" },
+    { aba: "tarefa", nome: "linkDrive", rotulo: "Link do Drive", dica: "https://drive.google.com/...", largura: "metade" },
+    { aba: "tarefa", nome: "notas", rotulo: "Observações", tipo: "textarea", linhas: 2 }
   ];
   const ultimoForm = () => [...document.querySelectorAll(".modal form")].pop();
   const extras = [
@@ -157,6 +158,8 @@ export function abrirTarefa(tarefa = {}) {
   ];
   const promessa = formulario(editando ? (ehConteudo(tarefa) ? "Editar post" : "Editar tarefa") : "Nova tarefa", campos, valores, {
     extras, largo: true,
+    // Post: três abas, para não rolar por 20 campos. As outras tarefas são curtas e ficam numa página só
+    abas: { lista: [["post", "Post"], ["texto", "Texto"], ["tarefa", tarefa.qtdComentarios ? `Tarefa (${tarefa.qtdComentarios} 💬)` : "Tarefa"]], quando: conteudo },
     aoSalvar: async (v) => salvarTarefa(tarefa, v)
   });
   // Botões de conteúdo só aparecem quando o tipo é Conteúdo
@@ -190,7 +193,7 @@ export function abrirTarefa(tarefa = {}) {
   // Post: "Enviar para aprovação" no topo (link só deste post; com roteiro e ainda ideia, o cliente aprova o roteiro/tema)
   if (form && editando && ehConteudo(tarefa) && pode("conteudo") && tarefa.statusConteudo !== "publicado") {
     const inicial = JSON.stringify(form.lerValores());
-    form.querySelector(".form-grade").before(el("div", { class: "barra-aprovacao" },
+    form.querySelector(".form-grade").before(el("div", { class: "barra-aprovacao", "data-aba": "post" },
       el("button", { type: "button", class: "destaque", onClick: async () => {
         const v = form.lerValores();
         if (!v.clienteId) { avisar("Escolha o cliente primeiro.", "erro"); return; }
@@ -205,7 +208,7 @@ export function abrirTarefa(tarefa = {}) {
         : "Sai um link só deste post para o cliente aprovar ou pedir ajuste.")));
   }
   // Criativos anexados ao post (imagens guardadas no banco)
-  if (form) form.querySelector(".acoes").before(secaoCriativos(tarefa));
+  if (form) form.querySelector(".acoes").before(naAba("post", secaoCriativos(tarefa)));
   // Ajuste pedido pelo cliente no link de aprovação
   // Resposta do cliente pelo link (ainda não vista): pedido e legenda sugerida, para aceitar ou não
   const resposta = form && tarefa.id ? porId("tarefas", tarefa.id)?.respostaCliente : null;
@@ -217,7 +220,7 @@ export function abrirTarefa(tarefa = {}) {
     form.querySelector(".form-grade").before(bloco);
   } else if (form && tarefa.ajusteCliente) form.querySelector(".form-grade").before(el("p", { class: "faixa-alerta" }, el("strong", {}, "Ajuste pedido pelo cliente: "), tarefa.ajusteCliente));
   // Comentários (com @menção) e histórico de mudanças
-  if (form && tarefa.id) form.querySelector(".acoes").before(secaoAtividade(tarefa));
+  if (form && tarefa.id) form.querySelector(".acoes").before(naAba("tarefa", secaoAtividade(tarefa)));
   // Rotina "Produzir semana": mostra ao vivo os posts da semana seguinte do cliente
   // (logo depois de Cliente/Tipo: é o principal desse card)
   if (form && tarefa.semanaInicio) {

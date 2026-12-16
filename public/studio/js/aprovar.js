@@ -141,7 +141,7 @@ async function iniciar() {
   const resumo = el("p", { class: "subtitulo" });
   const atualizarResumo = () => {
     const n = aprovacao.posts.length, respondidos = aprovacao.posts.filter((p) => respostas[p.id]).length;
-    resumo.textContent = respondidos === n ? `Pronto! Você respondeu os ${n} posts. Obrigado — a Hyper já recebeu.` : `${respondidos} de ${n} posts respondidos.`;
+    resumo.textContent = respondidos === n ? `Pronto! ${n === 1 ? "Resposta enviada" : `Você respondeu os ${n} posts`}. Obrigado, a Hyper já recebeu.` : n === 1 ? "Falta a sua resposta." : `${respondidos} de ${n} posts respondidos.`;
     if (respondidos === n && aprovacao.emailUrl && !atualizarResumo.avisado) {
       atualizarResumo.avisado = true;
       const aprovados = aprovacao.posts.filter((p) => respostas[p.id]?.status === "aprovado").length;
@@ -158,13 +158,13 @@ async function iniciar() {
   const posts = [...aprovacao.posts].sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
   raiz.replaceChildren(
     el("header", { class: "tela-topo ficha-topo" },
-      el("div", {}, el("h1", {}, aprovacao.nome || "Planejamento"), el("p", { class: "subtitulo" }, `Conteúdo ${aprovacao.rotulo ? `da ${aprovacao.rotulo}` : `de ${nomeMes(aprovacao.mes)}`} · ${posts.length} post(s)`))),
+      el("div", {}, el("h1", {}, aprovacao.nome || "Planejamento"), el("p", { class: "subtitulo" }, `Conteúdo ${aprovacao.rotulo ? `da ${aprovacao.rotulo}` : `de ${nomeMes(aprovacao.mes)}`} · ${posts.length} ${posts.length === 1 ? "post" : "posts"}`))),
     el("section", { class: "bloco" },
       el("p", {}, "Veja cada post e clique em ", el("strong", {}, "Aprovar"), " ou ", el("strong", {}, "Pedir revisão"),
-        ". Na revisão você pode editar a legenda você mesma ou escrever o que quer mudar. Suas respostas vão direto para a equipe da Hyper."),
+        ". Na revisão você pode editar a legenda ou escrever o que quer mudar. Suas respostas vão direto para a equipe da Hyper."),
       el("label", { class: "campo", for: "aprov-nome" }, el("span", {}, "Seu nome"), campoNome),
       resumo,
-      el("div", { class: "acoes" }, el("button", { class: "secundario", onClick: async (e) => {
+      posts.length < 2 ? null : el("div", { class: "acoes" }, el("button", { class: "secundario", onClick: async (e) => {
         if (!campoNome.value.trim()) { avisar("Escreva seu nome antes.", "erro"); campoNome.focus(); return; }
         e.currentTarget.disabled = true;
         for (const p of posts) if (!respostas[p.id]) await responder(p, "aprovado", "", document.querySelector(`[data-post="${p.id}"]`));

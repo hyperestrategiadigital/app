@@ -1,5 +1,5 @@
 // Financeiro: receitas e despesas do mês, mensalidades automáticas e orçamentos.
-import { garantirMes } from "../recorrencias.js";
+import { garantirMes, mensalidadesAutomaticas } from "../recorrencias.js";
 import { abrirGeradorContrato, abrirOrcamentoNovo, duplicarOrcamento, contratoDoOrcamento, abaConfigurar, mudarStatusContrato, verContratoAssinado } from "./comercial.js";
 import { reserva, despesasFixas, textoVencimento, documentoOrcamento, abrirParaPDF, STATUS_CONTRATO } from "../comercial.js";
 import { ehAdmin } from "../permissoes.js";
@@ -69,14 +69,6 @@ async function quitarMes(lista, mes) {
   if (!abertos.length || !(await confirmar(`Marcar ${abertos.length} lançamento(s) de ${MESES[Number(mes.slice(5)) - 1]} como pagos?`))) return;
   for (const f of abertos) await atualizar("financeiro", f.id, { status: "pago", pagoEm: f.vencimento < hojeISO() ? f.vencimento : hojeISO() });
   avisar("Mês fechado: tudo pago.");
-}
-
-// Mensalidades do mês atual em diante entram sozinhas ao abrir o Financeiro (uma vez por mês e por sessão).
-const tentados = new Set();
-function mensalidadesAutomaticas(mes) {
-  if (mes < hojeISO().slice(0, 7) || tentados.has(mes)) return;
-  tentados.add(mes);
-  garantirMes(mes).catch((e) => console.warn("Mensalidades:", e.message));
 }
 
 /** Contratos: quanto cada cliente paga por mês, custos fixos, reserva e a situação do mês escolhido. */

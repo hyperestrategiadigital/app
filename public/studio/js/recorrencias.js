@@ -131,6 +131,15 @@ export async function garantirMes(mes) {
   return r.filter(Boolean).length;
 }
 
+// Mensalidades do mês atual em diante entram sozinhas: ao abrir o app (o Hoje já mostra o que há a receber)
+// e ao abrir um mês à frente no Financeiro. Uma vez por mês e por sessão.
+const tentados = new Set();
+export function mensalidadesAutomaticas(mes = hojeISO().slice(0, 7)) {
+  if (!pode("financeiro") || mes < hojeISO().slice(0, 7) || tentados.has(mes)) return;
+  tentados.add(mes);
+  garantirMes(mes).catch((e) => { tentados.delete(mes); console.warn("Mensalidades:", e.message); });
+}
+
 /** Concluir a tarefa de cobrança marca a mensalidade como paga (e reabrir volta para pendente). */
 export const lancamentoDe = (t) => t?.lancamentoId || (t?.rotina === "cobranca" && t.clienteId && t.prazo ? `mens-${t.clienteId}-${t.prazo.slice(0, 7)}` : "");
 export async function quitarCobranca(t, pago) {

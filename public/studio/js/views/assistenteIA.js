@@ -69,6 +69,6 @@ export function abrirAssistenteIA({ ctx, aoUsar = null, titulo = "Criar copy", p
         if (!resposta.value.trim()) { avisar("Cole a resposta da IA primeiro.", "erro"); return; }
         aoUsar(lerResposta(resposta.value), resposta.value);
         fechar();
-      } }, rotuloUsar)) : null)), { largo: true });
+      } }, rotuloUsar)) : null)), { largo: true, protege: true });
   return fechar;
 }

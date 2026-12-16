@@ -3,7 +3,7 @@
 // `historico` (últimas versões completas; a primeira é a que está no ar), `imagens` (ids enviados) e `img-...` (uma imagem cada).
 // O conteúdo padrão e o HTML vêm de public/landing (conteudo.js e montar.js), os mesmos arquivos que a página usa.
 import { el, avisar, confirmar, abrirModal, fmtData, hojeISO, diasAte } from "../ui.js";
-import { lerSub, salvarSub, excluirSub } from "../db.js";
+import { dados, lerSub, salvarSub, excluirSub, marcasDo } from "../db.js";
 import { eu } from "../permissoes.js";
 import { lerComoDataURL, carregarImagem } from "../arquivos.js";
 import { cabecalho } from "./componentes.js";
@@ -38,6 +38,7 @@ async function carregar() {
 /** O que vai para o ar: sem serviços ocultos nem preços que a página não mostraria (o documento é público). */
 function paraPublicar(c) {
   const copia = structuredClone(c);
+  if (copia.clientes.visivel === false) copia.clientes.itens = [];
   copia.produtos = copia.produtos.filter((p) => p.visivel !== false).map((p) => ({ ...p,
     preco: p.mostrarPreco === "sempre" || (p.mostrarPreco !== "nunca" && c.campanha.ativa) ? p.preco : "" }));
   return JSON.stringify(copia);
@@ -63,7 +64,7 @@ function editou() {
 }
 window.addEventListener("pagehide", () => { if (espera) salvarRascunho(); });
 
-const imagensUsadas = (c) => c.produtos.map((p) => p.imagem).filter((i) => /^img-/.test(i || ""));
+const imagensUsadas = (c) => [...c.produtos, ...(c.clientes?.itens || []), c.sobre?.pessoa || {}].map((p) => p.imagem).filter((i) => /^img-/.test(i || ""));
 
 async function publicar() {
   const problemas = faltas().filter((f) => f.grave);
@@ -242,7 +243,7 @@ function lista(itens, campos, novo, rotuloNovo, nomeItem) {
 /* ---------------- Imagens ---------------- */
 /** Reduz a imagem e mantém o fundo transparente quando ela tem (recorte). */
 async function prepararImagem(arquivo) {
-  const img = await carregarImagem(await lerComoDataURL(arquivo));
+  const img = await carregarImagem(typeof arquivo === "string" ? arquivo : await lerComoDataURL(arquivo));
   let lado = 1200, qualidade = 0.86;
   for (let tentativa = 0; tentativa < 7; tentativa++) {
     const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
@@ -261,6 +262,71 @@ async function prepararImagem(arquivo) {
   }
   throw new Error("a imagem é pesada demais, mesmo reduzida.");
 }
+/** Guarda a imagem no banco e devolve o id ("img-…"). */
+async function guardarImagem(origem) {
+  const { url, recorte } = await prepararImagem(origem);
+  const id = `img-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  await salvarSub(COL, { dados: url }, id);
+  idsImagens = [...idsImagens, id];
+  await salvarSub(COL, { ids: idsImagens }, "imagens");
+  imagens.set(id, url);
+  return { id, recorte };
+}
+/** Só uma imagem (logo do cliente, foto da pessoa): mostra a atual, troca ou tira. */
+function umaImagem(obj, rotulo, refazer) {
+  const arquivo = el("input", { type: "file", accept: "image/*", hidden: true, onChange: async () => {
+    if (!arquivo.files[0]) return;
+    botao.disabled = true;
+    try { obj.imagem = (await guardarImagem(arquivo.files[0])).id; refazer(); editou(); }
+    catch (e) { avisar("Não consegui enviar: " + e.message, "erro"); botao.disabled = false; }
+  } });
+  const botao = el("button", { type: "button", class: "secundario mini", onClick: () => arquivo.click() }, obj.imagem ? "Trocar" : "Enviar imagem");
+  const quadro = el("span", { class: `site-mini${obj.escuro ? " cor-roxo" : ""}` });
+  if (obj.imagem) buscarImagem(obj.imagem).then((d) => d && quadro.replaceChildren(el("img", { src: d, alt: "" })));
+  return el("div", { class: "campo" }, el("span", {}, rotulo), el("div", { class: "acoes-criativos" }, obj.imagem ? quadro : null, botao, arquivo,
+    obj.imagem ? el("button", { type: "button", class: "link", onClick: () => { obj.imagem = ""; refazer(); editou(); } }, "Tirar") : null));
+}
+
+/* ---------------- Puxar do Studio ---------------- */
+/** O cliente marcou, numa proposta aceita ou no contrato, que autoriza a divulgação? */
+const autorizou = (clienteId) => [...dados.orcamentos, ...dados.contratos].some((o) => (o.clienteId || o.id) === clienteId && (o.respostaProposta?.autorizaPortfolio || o.assinados && o.autorizaPortfolio));
+function puxarClientes(refazer) {
+  const jaTem = new Set(conteudo.clientes.itens.map((i) => i.nome));
+  const opcoes = dados.clientes.filter((c) => c.ativo !== false).flatMap((c) => [c, ...marcasDo(c.id).map((m) => ({ ...m, clienteId: c.id }))])
+    .filter((x) => !jaTem.has(x.nome)).sort((a, b) => !!b.logo - !!a.logo || a.nome.localeCompare(b.nome, "pt-BR"));
+  const marcados = new Set();
+  const botao = el("button", { class: "confirmar", onClick: async () => {
+    if (!marcados.size) { avisar("Marque pelo menos um cliente.", "erro"); return; }
+    botao.disabled = true;
+    try {
+      for (const x of marcados) conteudo.clientes.itens.push({ nome: x.nome, servico: "", depoimento: "", autor: "", escuro: false, imagem: x.logo ? (await guardarImagem(x.logo)).id : "" });
+      fechar(); refazer(); editou();
+      avisar(`${marcados.size} cliente(s) na página. Confira na prévia e publique.`);
+    } catch (e) { avisar("Não consegui trazer: " + e.message, "erro"); botao.disabled = false; }
+  } }, "Pôr na página");
+  const fechar = abrirModal("Clientes do Studio", el("div", {},
+    el("p", {}, "Marque quem pode aparecer na landing. Só o nome e a logo vão para a página, depois que você publicar."),
+    opcoes.length ? el("div", { class: "site-escolha" }, opcoes.map((x) => el("label", {},
+      el("input", { type: "checkbox", onChange: (e) => (e.target.checked ? marcados.add(x) : marcados.delete(x)) }),
+      el("span", { class: "site-mini" }, x.logo ? el("img", { src: x.logo, alt: "" }) : null),
+      el("span", {}, el("strong", {}, x.nome), el("small", { class: "site-ajuda" }, [x.logo ? "" : "sem logo no Studio", autorizou(x.clienteId || x.id) ? "autorizou a divulgação" : "sem autorização registrada: confirme antes"].filter(Boolean).join(" · "))))))
+      : el("p", {}, "Todos os clientes ativos já estão na página."),
+    el("div", { class: "acoes" }, el("span", { class: "espaco" }), botao)), { largo: true });
+}
+function puxarPessoa(refazer) {
+  const pessoas = dados.membros.filter((m) => m.status === "ativo" && m.papel !== "cliente");
+  const fechar = abrirModal("Quem aparece na página", el("div", { class: "site-escolha" }, pessoas.map((m) => el("button", { type: "button", class: "secundario", onClick: async (e) => {
+    e.currentTarget.disabled = true;
+    const p = conteudo.sobre.pessoa;
+    p.nome = m.nome || "";
+    try {
+      // Foto do Google é um endereço: baixa antes de guardar
+      if (m.foto) p.imagem = (await guardarImagem(m.foto.startsWith("data:") ? m.foto : new File([await (await fetch(m.foto)).blob()], "foto"))).id;
+    } catch { avisar("Trouxe o nome, mas não consegui usar a foto. Envie a imagem pelo botão.", "erro"); }
+    fechar(); refazer(); editou();
+  } }, el("span", { class: "site-mini" }, m.foto ? el("img", { src: m.foto, alt: "", referrerpolicy: "no-referrer" }) : null), m.nome || m.email))));
+}
+
 function escolherImagem(p, refazer) {
   const caixa = el("div", { class: "site-imagens", role: "radiogroup", "aria-label": "Imagem" });
   const opcao = (id, rotulo, src) => el("button", { type: "button", role: "radio", "aria-checked": String((p.imagem || "") === id), class: `site-imagem${(p.imagem || "") === id ? " ativa" : ""}`, title: rotulo, "aria-label": rotulo,
@@ -269,12 +335,7 @@ function escolherImagem(p, refazer) {
     const f = arquivo.files[0]; if (!f) return;
     enviar.disabled = true; enviar.textContent = "Enviando…";
     try {
-      const { url, recorte } = await prepararImagem(f);
-      const id = `img-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-      await salvarSub(COL, { dados: url }, id);
-      idsImagens = [...idsImagens, id];
-      await salvarSub(COL, { ids: idsImagens }, "imagens");
-      imagens.set(id, url);
+      const { id, recorte } = await guardarImagem(f);
       p.imagem = id; p.posicao = recorte ? "solta" : "foto";
       refazer(); editou();
     } catch (e) { avisar("Não consegui enviar: " + e.message, "erro"); desenhar(); }
@@ -320,7 +381,7 @@ function blocoCampanha() {
 const slug = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30);
 function idNovo(nome) {
   const base = slug(nome) || "servico"; let id = base, n = 2;
-  while (conteudo.produtos.some((p) => p.id === id) || ["duvidas", "pagina", "como-trabalhamos", "servicos-principais", "fale"].includes(id)) id = `${base}-${n++}`;
+  while (conteudo.produtos.some((p) => p.id === id) || ["duvidas", "pagina", "como-trabalhamos", "servicos-principais", "fale", "clientes"].includes(id)) id = `${base}-${n++}`;
   return id;
 }
 function editorProduto(p, i, refazer) {
@@ -386,7 +447,19 @@ function desenharBlocos() {
     bloco("topo", "Topo da página", "Frase principal", () => grade(campo(c.topo, "titulo", "Título", { linhas: 2 }), campo(c.topo, "texto", "Texto", { linhas: 2 }), campo(c.topo, "botao", "Botão (no computador)"))),
     bloco("servicos", "Outros serviços", "Lista simples, cada um abre o WhatsApp", () => [chave(c.servicos, "visivel", "Mostrar no site"), grade(campo(c.servicos, "titulo", "Título")),
       lista(c.servicos.itens, (s) => [campo(s, "nome", "Serviço"), campo(s, "texto", "Descrição")], () => ({ nome: "", texto: "" }), "+ Serviço", "serviço")]),
-    bloco("sobre", "Como trabalhamos", "Texto e etapas", () => [chave(c.sobre, "visivel", "Mostrar no site"), grade(campo(c.sobre, "titulo", "Título"), campo(c.sobre, "texto", "Texto", { linhas: 4 })),
+    bloco("clientes", "Clientes e depoimentos", "Logos e o que eles dizem", () => [chave(c.clientes, "visivel", "Mostrar no site"),
+      el("p", { class: "site-ajuda" }, "Com depoimento, o cliente aparece como citação. Sem, aparece só a logo. Mostre só quem autorizou."),
+      el("button", { type: "button", class: "secundario", onClick: () => puxarClientes(desenharBlocos) }, "Escolher dos clientes do Studio"),
+      grade(campo(c.clientes, "titulo", "Título"), campo(c.clientes, "texto", "Texto (opcional)", { linhas: 2 })),
+      lista(c.clientes.itens, (x) => [campo(x, "nome", "Cliente"), campo(x, "servico", "O que a Hyper faz para ele", { dica: "Ex.: Conteúdo e tráfego pago" }),
+        campo(x, "depoimento", "Depoimento (palavras do cliente)", { linhas: 3 }), campo(x, "autor", "Quem disse", { dica: "Nome e função" }),
+        umaImagem(x, "Logo", desenharBlocos), chave(x, "escuro", "Logo clara: usar fundo escuro", () => desenharBlocos())],
+      () => ({ nome: "", servico: "", depoimento: "", autor: "", imagem: "", escuro: false }), "+ Cliente", "cliente")]),
+    bloco("sobre", "Como trabalhamos", "Texto, etapas e quem faz", () => [chave(c.sobre, "visivel", "Mostrar no site"), grade(campo(c.sobre, "titulo", "Título"), campo(c.sobre, "texto", "Texto", { linhas: 4 }),
+        el("h3", { class: "form-secao" }, "Quem está por trás"),
+        el("div", { class: "campo" }, el("button", { type: "button", class: "secundario", onClick: () => puxarPessoa(desenharBlocos) }, "Usar o meu perfil do Studio")),
+        campo(c.sobre.pessoa, "nome", "Nome", { metade: true }), campo(c.sobre.pessoa, "papel", "Função", { metade: true, dica: "Ex.: Fundador da Hyper" }), umaImagem(c.sobre.pessoa, "Foto", desenharBlocos),
+        el("h3", { class: "form-secao" }, "Etapas")),
       lista(c.sobre.etapas, (s) => [campo(s, "nome", "Etapa"), campo(s, "texto", "Descrição")], () => ({ nome: "", texto: "" }), "+ Etapa", "etapa")]),
     bloco("duvidas", "Dúvidas", "Perguntas e respostas", () => [chave(c.duvidas, "visivel", "Mostrar no site"), grade(campo(c.duvidas, "titulo", "Título")),
       lista(c.duvidas.itens, (s) => [campo(s, "pergunta", "Pergunta"), campo(s, "resposta", "Resposta", { linhas: 3 })], () => ({ pergunta: "", resposta: "" }), "+ Pergunta", "pergunta")]),

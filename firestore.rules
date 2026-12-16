@@ -101,6 +101,12 @@ service cloud.firestore {
         allow delete: if (admin() || pode('conteudo') || pode('trafego')) && doClienteEstrito(cli(resource.data));
       }
       match /tarefas/{id} {
+        // Resposta do cliente pelo portal (a mesma do link): a legenda editada vai como sugestão, a copy do post não muda
+        function respostaDoPortal(r) {
+          return r == null || (r.keys().hasOnly(['status', 'comentario', 'copyNova', 'nome', 'em'])
+            && r.status in ['aprovado', 'ajuste']
+            && r.get('comentario', '').size() <= 2000 && r.get('copyNova', '').size() <= 5000 && r.get('nome', '').size() <= 120);
+        }
         allow read: if (ativo() && podeLer(resource.data)) || (cliente() && postDoCliente(resource.data));
         allow delete: if ativo() && doCliente(cli(resource.data));
         allow create: if ativo() && doCliente(cli(request.resource.data));
@@ -112,7 +118,8 @@ service cloud.firestore {
         // Cliente aprova ou pede ajuste num post que está em aprovação, sem mexer em mais nada
         allow update: if cliente() && postDoCliente(resource.data)
                       && resource.data.get('statusConteudo', '') == 'aprovacao'
-                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statusConteudo', 'status', 'aprovacaoCliente', 'atualizadoEm'])
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statusConteudo', 'status', 'aprovacaoCliente', 'respostaCliente', 'atualizadoEm'])
+                      && respostaDoPortal(request.resource.data.get('respostaCliente', null))
                       && ((request.resource.data.statusConteudo == 'aprovado' && request.resource.data.status == 'andamento')
                           || (request.resource.data.statusConteudo == 'producao' && request.resource.data.status == 'andamento'));
 
