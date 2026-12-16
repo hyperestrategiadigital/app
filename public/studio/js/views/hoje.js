@@ -35,10 +35,12 @@ function parte(id, titulo, conteudo, { classe = "", acao = null } = {}) {
   try { escolhas = JSON.parse(localStorage.getItem("hyper-hoje-partes") || "{}") || {}; } catch {}
   const caixa = el("details", { class: `parte-hoje ${classe}`, open: escolhas[id] ?? !celular() },
     el("summary", {}, el("h2", {}, titulo)), acao, conteudo);
-  caixa.addEventListener("toggle", () => {
+  // No clique (e não no "toggle", que chega depois): a escolha vale mesmo se a tela for refeita ou recarregada em seguida
+  caixa.querySelector("summary").addEventListener("click", () => {
+    const aberta = !caixa.open;
     let atuais = {};
     try { atuais = JSON.parse(localStorage.getItem("hyper-hoje-partes") || "{}") || {}; } catch {}
-    if ((atuais[id] ?? !celular()) !== caixa.open) guardar("hyper-hoje-partes", JSON.stringify({ ...atuais, [id]: caixa.open }));
+    guardar("hyper-hoje-partes", JSON.stringify({ ...atuais, [id]: aberta }));
   });
   return caixa;
 }
