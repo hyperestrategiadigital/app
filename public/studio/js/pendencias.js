@@ -10,7 +10,7 @@ import { pode, ehAdmin } from "./permissoes.js";
 import { respostasPendentes, listaRespostas } from "./aprovacoes.js";
 import { avisoPendentes } from "./compromissos.js";
 import { contarPendenciasComercial, listaPendenciasComercial, propostasRespondidas, orcamentosSemRetorno } from "./propostas.js";
-import { leadsNovos, marcarLeadsVistos } from "./views/leads.js";
+import { leadsNovos, leadsEsquecidos, contarLeads, marcarLeadsVistos } from "./views/leads.js";
 import { hojeISO } from "./ui.js";
 
 const pedidosDeAcesso = () => (ehAdmin() ? dados.membros.filter((m) => m.status === "pendente" || m.pedido) : []);
@@ -18,7 +18,7 @@ const agendaEsperando = () => dados.compromissos.filter((c) => c.sincronizar && 
 
 /** Quantas pendências a pessoa tem agora (o número do card e do menu). */
 export function contarPendencias() {
-  return (pode("conteudo") ? respostasPendentes().length : 0) + leadsNovos().length + pedidosDeAcesso().length + (agendaEsperando().length ? 1 : 0) + contarPendenciasComercial();
+  return (pode("conteudo") ? respostasPendentes().length : 0) + contarLeads() + pedidosDeAcesso().length + (agendaEsperando().length ? 1 : 0) + contarPendenciasComercial();
 }
 
 /** Resumo curto para o card (ex.: "3 respostas de cliente · 1 pedido de acesso"). */
@@ -27,8 +27,8 @@ export function resumoPendencias() {
   const p = pedidosDeAcesso().length;
   const a = agendaEsperando().length;
   const pr = propostasRespondidas().length, sr = orcamentosSemRetorno().length;
-  const l = leadsNovos().length;
-  return [l ? plural(l, "lead novo", "leads novos") : "", r ? `${plural(r, "resposta", "respostas")} de cliente` : "", pr ? plural(pr, "proposta respondida", "propostas respondidas") : "", sr ? `${plural(sr, "orçamento", "orçamentos")} sem retorno` : "", p ? `${plural(p, "pedido", "pedidos")} de acesso` : "", a ? `${plural(a, "compromisso", "compromissos")} na agenda` : ""].filter(Boolean).join(" · ");
+  const l = leadsNovos().length, le = leadsEsquecidos().length;
+  return [l ? plural(l, "lead novo", "leads novos") : "", le ? `${plural(le, "lead", "leads")} sem contato` : "", r ? `${plural(r, "resposta", "respostas")} de cliente` : "", pr ? plural(pr, "proposta respondida", "propostas respondidas") : "", sr ? `${plural(sr, "orçamento", "orçamentos")} sem retorno` : "", p ? `${plural(p, "pedido", "pedidos")} de acesso` : "", a ? `${plural(a, "compromisso", "compromissos")} na agenda` : ""].filter(Boolean).join(" · ");
 }
 
 /** Janela com todas as pendências, em seções. */
@@ -40,6 +40,10 @@ export function abrirPendencias(abrirPost, aoMudar = () => {}) {
       ehAdmin() && leadsNovos().length ? el("section", { class: "secao-pendencias" },
         el("h3", {}, `Leads novos (${leadsNovos().length})`),
         el("p", { class: "subtitulo" }, leadsNovos().slice(0, 5).map((l) => `${l.nome} (${l.interesse || "sem interesse marcado"})`).join(", ")),
+        el("a", { class: "botao-link mini", href: "#/leads", onClick: () => fechar() }, "Chamar em Leads →")) : null,
+      ehAdmin() && leadsEsquecidos().length ? el("section", { class: "secao-pendencias" },
+        el("h3", {}, `Leads sem contato (${leadsEsquecidos().length})`),
+        el("p", { class: "subtitulo" }, `Chegaram há 2 dias ou mais e continuam como "Novo": ${leadsEsquecidos().slice(0, 5).map((l) => l.nome).join(", ")}.`),
         el("a", { class: "botao-link mini", href: "#/leads", onClick: () => fechar() }, "Chamar em Leads →")) : null,
       // Só aparecem as partes que têm algo esperando
       pode("conteudo") && respostasPendentes().length ? el("section", { class: "secao-pendencias" },

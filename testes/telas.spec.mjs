@@ -2406,3 +2406,60 @@ test("lead novo: avisa na hora com o app aberto; ao ver, o aviso sai e a situaç
   await expect(page.locator(".numero-pendencias")).not.toContainText("lead");
   expect(erros).toEqual([]);
 });
+
+test("Hoje: tocar num número leva à lista; zerado não é botão", async ({ page }) => {
+  const atrasada = (n) => ({ titulo: `Atrasada ${n}`, tipo: "Outro", status: "a_fazer", prazo: dia(-n), checklist: [] });
+  const erros = await abrir(page, { extra: { tarefas: { ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`a${n}`, atrasada(n)])),
+    s1: { titulo: "Da semana", tipo: "Outro", status: "a_fazer", prazo: dia(3), checklist: [] }, f1: { titulo: "Já feita", tipo: "Outro", status: "concluido", prazo: dia(0), concluidoEm: dia(0), checklist: [] } } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  const resumo = page.locator(".resumo");
+  await expect(page.locator(".cartao-tarefa", { hasText: "Atrasada" })).toHaveCount(5);
+  await resumo.getByRole("button", { name: "Atrasadas" }).click();
+  await expect(page.locator(".cartao-tarefa", { hasText: "Atrasada" })).toHaveCount(8);
+  await expect(page.locator("#hoje-atrasadas")).toBeInViewport();
+  const semana = page.locator("#hoje-semana");
+  await expect(semana).not.toHaveAttribute("open");
+  await resumo.getByRole("button", { name: "Próximos 7 dias" }).click();
+  await expect(semana).toHaveAttribute("open");
+  await expect(semana.locator(".cartao-tarefa", { hasText: "Da semana" })).toBeInViewport();
+  await resumo.getByRole("button", { name: "Para hoje" }).click();
+  await expect(page.locator("#hoje-hoje")).toBeInViewport();
+  await page.locator(".cartao-tarefa", { hasText: "Revisar campanhas" }).getByRole("button", { name: "Concluir tarefa" }).click();
+  await expect(resumo.getByRole("button", { name: "Para hoje" })).toHaveCount(0); // zerou: vira só informação
+  await expect(resumo).toContainText("Para hoje");
+  await resumo.getByRole("button", { name: "Feitas hoje" }).click();
+  await page.locator(".modal .cartao-tarefa", { hasText: "Já feita" }).locator(".cartao-titulo").click();
+  await expect(page.locator(".modal #f-titulo")).toHaveValue("Já feita"); // abre a tarefa no lugar da lista
+  await expect(page.locator(".modal")).toHaveCount(1);
+  expect(erros).toEqual([]);
+});
+
+test("cartão de post mostra só a etapa; tarefa comum continua com Em andamento", async ({ page }) => {
+  await abrir(page, { extra: { tarefas: { p: { titulo: "Um post", tipo: "Conteúdo", clienteId: "loja", status: "andamento", statusConteudo: "aprovacao", formato: "Estático", prazo: dia(0), dataPublicacao: dia(2), checklist: [] }, t: { titulo: "Uma tarefa", tipo: "Outro", status: "andamento", prazo: dia(0), checklist: [] } } } });
+  const post = page.locator(".cartao-tarefa", { hasText: "Um post" });
+  await expect(post).toContainText("Em aprovação");
+  await expect(post).not.toContainText("Em andamento");
+  await expect(page.locator(".cartao-tarefa", { hasText: "Uma tarefa" })).toContainText("Em andamento");
+});
+
+test("lead parado há 2 dias: lembra uma vez, mesmo já visto, e não insiste", async ({ page }) => {
+  const DIA = 86400000;
+  const lead = (nome, dias, mais = {}) => ({ nome, whatsapp: "11900000000", interesse: "Landing page", status: "novo", criadoEm: Date.now() - dias * DIA, vistoPor: ["hyper"], ...mais });
+  const erros = await abrir(page, { extra: { leads: { parado: lead("Pessoa Parada", 3), recente: lead("Pessoa Recente", 1), lembrado: lead("Pessoa Lembrada", 5, { lembradoPor: ["hyper"] }), chamado: lead("Pessoa Chamada", 4, { status: "conversa" }) } } });
+  const contador = page.locator("#menu > a", { hasText: "Leads" }).locator(".menu-contador");
+  await expect(contador).toHaveText("1");
+  await expect(page.locator(".numero-pendencias")).toContainText("1 lead sem contato");
+  await page.locator(".numero-pendencias").click();
+  await expect(page.locator(".modal")).toContainText("Leads sem contato (1)");
+  await expect(page.locator(".modal")).toContainText("Pessoa Parada");
+  await page.locator(".modal").getByRole("link", { name: /Chamar em Leads/ }).click();
+  await expect(contador).toHaveCount(0);
+  await expect(page.locator(".lead", { hasText: "Pessoa Parada" })).toContainText("há 3 dias sem contato");
+  await expect(page.locator(".lead", { hasText: "Pessoa Chamada" })).not.toContainText("sem contato");
+  expect(await page.evaluate(() => window.__store["espacos/hyper/leads"].parado)).toMatchObject({ status: "novo", lembradoPor: ["hyper"], vistoPor: ["hyper"] });
+  await page.reload();
+  await expect(page.locator(".lead")).toHaveCount(4);
+  await expect(contador).toHaveCount(0);
+  expect(erros).toEqual([]);
+});

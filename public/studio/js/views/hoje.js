@@ -1,6 +1,6 @@
 // Tela inicial: o que está atrasado, o que vence hoje, a semana e os conteúdos próximos.
 import { abrirLoteAprovacao } from "./loteAprovacao.js";
-import { el, hojeISO, addDias, fmtData, fmtDiaSemana, fmtMoeda, vazio, plural } from "../ui.js";
+import { el, hojeISO, addDias, fmtData, fmtDiaSemana, fmtMoeda, vazio, plural, abrirModal } from "../ui.js";
 import { dados, nomeCliente, marcasDo } from "../db.js";
 import { cartaoTarefa, atrasada, abrirTarefa, cabecalho, seloCliente, abas } from "./componentes.js";
 import { emailAtivo } from "../emails.js";
@@ -33,7 +33,7 @@ const celular = () => matchMedia("(max-width: 760px)").matches;
 function parte(id, titulo, conteudo, { classe = "", acao = null } = {}) {
   let escolhas = {};
   try { escolhas = JSON.parse(localStorage.getItem("hyper-hoje-partes") || "{}") || {}; } catch {}
-  const caixa = el("details", { class: `parte-hoje ${classe}`, open: escolhas[id] ?? !celular() },
+  const caixa = el("details", { id: `hoje-${id}`, class: `parte-hoje ${classe}`, open: escolhas[id] ?? !celular() },
     el("summary", {}, el("h2", {}, titulo)), acao, conteudo);
   // No clique (e não no "toggle", que chega depois): a escolha vale mesmo se a tela for refeita ou recarregada em seguida
   caixa.querySelector("summary").addEventListener("click", () => {
@@ -43,6 +43,16 @@ function parte(id, titulo, conteudo, { classe = "", acao = null } = {}) {
     guardar("hyper-hoje-partes", JSON.stringify({ ...atuais, [id]: aberta }));
   });
   return caixa;
+}
+
+/** Rola até uma parte do Hoje (abre, se estiver fechada) e leva o foco do teclado junto. */
+function irPara(id) {
+  const alvo = document.getElementById(`hoje-${id}`);
+  if (!alvo) return;
+  const titulo = alvo.matches("details") ? alvo.querySelector("summary") : alvo;
+  if (alvo.matches("details") && !alvo.open) titulo.click(); // pelo clique, a escolha fica guardada
+  alvo.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  titulo.focus({ preventScroll: true });
 }
 
 /** Lista de primeiros passos do administrador (some quando tudo estiver pronto ou ao dispensar). */
@@ -97,7 +107,7 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
   const deHoje = abertas.filter((t) => t.prazo === hoje);
   const semana = abertas.filter((t) => t.prazo > hoje && t.prazo <= fimSemana).sort((a, b) => a.prazo.localeCompare(b.prazo));
   const semPrazo = abertas.filter((t) => !t.prazo);
-  const concluidasHoje = visiveis.filter((t) => t.status === "concluido" && t.concluidoEm === hoje && !dentroDaProducao(t)).length;
+  const feitasHoje = visiveis.filter((t) => t.status === "concluido" && t.concluidoEm === hoje && !dentroDaProducao(t));
 
   const conteudos = (pode("conteudo") ? visiveis : [])
     .filter((c) => c.tipo === TIPO_CONTEUDO && dataPost(c) >= hoje && dataPost(c) <= fimSemana && c.statusConteudo !== "publicado")
@@ -140,11 +150,14 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
 
     // Atrasadas · Hoje (para hoje | concluídas) · Próximos 7 dias · Pendências (abre o que espera por você)
     el("div", { class: "resumo" },
-      cartaoNumero("Atrasadas", atrasadas.length, atrasadas.length ? "alerta" : ""),
+      // Tocar no número leva à lista; zerado, é só informação
+      cartaoNumero("Atrasadas", atrasadas.length, atrasadas.length ? "numero alerta" : "numero", () => { estado.todasAtrasadas = true; renderizar(); irPara("atrasadas"); }),
       el("div", { class: "numero numero-duplo" },
-        el("div", {}, el("strong", {}, deHoje.length + compromissos.filter((x) => x.data === hoje).length), el("span", {}, "Para hoje")),
-        el("div", { class: "ok" }, el("strong", {}, concluidasHoje), el("span", {}, "Feitas hoje"))),
-      cartaoNumero("Próximos 7 dias", semana.length),
+        cartaoNumero("Para hoje", deHoje.length + compromissos.filter((x) => x.data === hoje).length, "", () => irPara(deHoje.length ? "hoje" : "compromissos")),
+        cartaoNumero("Feitas hoje", feitasHoje.length, "ok", () => {
+          const fechar = abrirModal("Feitas hoje", el("div", { onClick: (e) => { if (e.target.closest(".cartao-tarefa")) fechar(); } }, feitasHoje.map((t) => cartaoTarefa(t))));
+        })),
+      cartaoNumero("Próximos 7 dias", semana.length, "numero", () => irPara("semana")),
       (() => {
         const n = contarPendencias();
         return el("button", { type: "button", class: `numero numero-pendencias ${n ? "com-pendencias" : ""}`, title: resumoPendencias() || "Nenhuma pendência",
@@ -157,8 +170,8 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
 
     el("div", { class: "colunas-hoje" },
       el("section", { class: "bloco" },
-        atrasadas.length ? [el("h2", { class: "titulo-alerta" }, `Atrasadas (${atrasadas.length})`), listaCurta(atrasadas, estado, renderizar)] : null,
-        el("h2", {}, `Hoje (${deHoje.length})`),
+        atrasadas.length ? [el("h2", { id: "hoje-atrasadas", class: "titulo-alerta", tabindex: "-1" }, `Atrasadas (${atrasadas.length})`), listaCurta(atrasadas, estado, renderizar)] : null,
+        el("h2", { id: "hoje-hoje", tabindex: "-1" }, `Hoje (${deHoje.length})`),
         deHoje.length ? deHoje.map((t) => cartaoTarefa(t)) : vazio(soMinhas ? "Nada seu vencendo hoje. 🎉" : "Nada vencendo hoje. 🎉"),
         parte("semana", `Próximos 7 dias (${semana.length})`, semana.length ? [el("div", { class: "acoes-dias" },
           el("button", { class: "link", onClick: () => alternarTodos(true) }, "Abrir todos"),
@@ -166,7 +179,7 @@ export function render({ estado = {}, renderizar = () => {} } = {}) {
         semPrazo.length ? parte("semprazo", `Sem prazo (${semPrazo.length})`, semPrazo.map((t) => cartaoTarefa(t))) : null),
 
       el("aside", { class: "bloco lateral" },
-        el("div", { class: "com-acao" }, el("h2", {}, "Compromissos"),
+        el("div", { class: "com-acao" }, el("h2", { id: "hoje-compromissos", tabindex: "-1" }, "Compromissos"),
           el("button", { class: "secundario mini", onClick: () => abrirCompromisso({ data: hoje }) }, "+ Compromisso")),
         compromissos.length ? compromissos.map(({ c, data }) => el("div", {},
           data !== hoje ? el("div", { class: "dia-compromisso" }, `${fmtDiaSemana(data)} · ${fmtData(data, true)}`) : el("div", { class: "dia-compromisso hoje" }, "Hoje"),
@@ -197,6 +210,7 @@ function listaCurta(lista, estado, renderizar, n = 5) {
     el("button", { class: "secundario ver-todas", onClick: () => { estado.todasAtrasadas = true; renderizar(); } }, `Ver todas as ${lista.length} atrasadas`)];
 }
 
-function cartaoNumero(rotulo, n, classe = "") {
-  return el("div", { class: `numero ${classe}` }, el("strong", {}, n), el("span", {}, rotulo));
+function cartaoNumero(rotulo, n, classe, aoTocar) {
+  const dentro = [el("strong", {}, n), el("span", {}, rotulo)];
+  return n ? el("button", { type: "button", class: `${classe} numero-link`, title: `Ver: ${rotulo.toLowerCase()}`, onClick: aoTocar }, dentro) : el("div", { class: classe }, dentro);
 }

@@ -1,5 +1,5 @@
 // Leads (só administradores): quem preencheu o formulário da landing page, mais os contatos anotados à mão.
-// espacos/hyper/leads/{id}: { nome, whatsapp, interesse, mensagem, origem, campanha, aparelho, status, criadoEm, avisado, vistoPor?, notas?, manual? }
+// espacos/hyper/leads/{id}: { nome, whatsapp, interesse, mensagem, origem, campanha, aparelho, status, criadoEm, avisado, vistoPor?, lembradoPor?, notas?, manual? }
 // O visitante só cria (as regras limitam os campos e a quantidade por minuto); ler e mexer é só de administrador.
 import { el, avisar, baixar, confirmar, formulario, fmtData, hojeISO, vazio, fecharModais } from "../ui.js";
 import { dados, criar, atualizar, excluir } from "../db.js";
@@ -16,11 +16,18 @@ const ORIGENS = { direto: "Direto no site", "instagram.com": "Instagram", instag
 const origemDe = (l) => ORIGENS[(l.origem || "").toLowerCase()] || l.origem || "Sem origem";
 const dataDe = (l) => { const d = new Date(l.criadoEm || 0); return { dia: hojeISO(d), hora: d.toTimeString().slice(0, 5) }; };
 
+/** Dias que o lead está como "Novo", sem ninguém chamar. */
+const diasParado = (l) => (l.status === "novo" && l.criadoEm ? Math.floor((Date.now() - l.criadoEm) / 86400000) : 0);
+const LEMBRAR_EM = 2; // dias
 /** Leads que esta pessoa ainda não viu: contam no menu e em Pendências até ela abrir Leads (ou as Pendências). */
-export const leadsNovos = () => dados.leads.filter((l) => l.status === "novo" && !l.vistoPor?.includes(eu.uid));
+export const leadsNovos = () => dados.leads.filter((l) => l.status === "novo" && diasParado(l) < LEMBRAR_EM && !l.vistoPor?.includes(eu.uid));
+/** Continuam "Novo" depois de 2 dias: lembra uma vez só por pessoa, para não ficar insistindo. */
+export const leadsEsquecidos = () => dados.leads.filter((l) => diasParado(l) >= LEMBRAR_EM && !l.lembradoPor?.includes(eu.uid));
+export const contarLeads = () => leadsNovos().length + leadsEsquecidos().length;
 /** Viu, sai do aviso. A situação continua "Novo" até alguém chamar a pessoa. */
 export function marcarLeadsVistos() {
-  for (const l of leadsNovos()) atualizar("leads", l.id, { vistoPor: [...(l.vistoPor || []), eu.uid] }).catch((e) => console.warn("Lead visto:", e.message));
+  const com = (lista) => [...new Set([...(lista || []), eu.uid])];
+  for (const l of [...leadsNovos(), ...leadsEsquecidos()]) atualizar("leads", l.id, { vistoPor: com(l.vistoPor), ...(diasParado(l) >= LEMBRAR_EM ? { lembradoPor: com(l.lembradoPor) } : {}) }).catch((e) => console.warn("Lead visto:", e.message));
 }
 const abertoEm = Date.now(), avisados = new Set();
 /** Com o Hyper Studio aberto, avisa na hora quem chegou pelo site (uma vez por lead). */
@@ -67,6 +74,7 @@ function cartao(l) {
     el("div", { class: "lead-topo" },
       el("button", { class: "link lead-nome", onClick: () => abrirLead(l) }, l.nome || "Sem nome"),
       el("span", { class: `etiqueta ${CLASSE[l.status] || ""}` }, ROTULO[l.status] || l.status),
+      diasParado(l) >= LEMBRAR_EM ? el("span", { class: "etiqueta atrasado" }, `há ${diasParado(l)} dias sem contato`) : null,
       el("span", { class: "espaco" }), el("span", { class: "subtitulo" }, `${fmtData(dia)} às ${hora}`)),
     el("p", { class: "lead-interesse" }, el("strong", {}, l.interesse || "Sem interesse marcado"), ` · ${origemDe(l)}${l.campanha ? ` · campanha ${l.campanha}` : ""}`),
     l.mensagem ? el("p", { class: "lead-mensagem" }, l.mensagem) : null,
