@@ -79,6 +79,9 @@ export function avisar(msg, tipo = "ok", { desfazer, acao } = {}) {
   setTimeout(fechar, desfazer || acao ? 8000 : 3500);
 }
 
+/** "1 post" ou "3 posts": o número já com a palavra certa. */
+export const plural = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;
+
 /** Fecha todos os modais abertos. */
 export const fecharModais = () => document.querySelectorAll(".modal-fundo").forEach((m) => m.remove());
 

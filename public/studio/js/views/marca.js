@@ -2,7 +2,7 @@
 // negócio), cada uma com identidade e linguagem próprias.
 // A "marca principal" é a identidade do próprio cliente; as demais ficam em `marcas` e, onde um campo
 // estiver vazio, usam o do cliente. Alimenta o pedido de copy para a IA (ia.js).
-import { el, avisar, linkExterno, campoCor, abrirModal, confirmar, formulario, fecharModais, normalizar } from "../ui.js";
+import { el, avisar, linkExterno, campoCor, abrirModal, confirmar, formulario, fecharModais, normalizar, plural } from "../ui.js";
 import { dados, atualizar, criar, excluir, porId, marcasDo, salvarComId, gravarEmLote, contrato, listarSub, salvarSub, excluirSub, identidade, carregarArquivo } from "../db.js";
 import { ehAdmin, pode } from "../permissoes.js";
 import { caminhoArtes, comprimirImagem } from "../arquivos.js";
@@ -138,7 +138,7 @@ export function abrirMarca(clienteId, marca = {}) {
   ], marca, {
     extras: editando ? [el("button", { type: "button", class: "perigo-texto", onClick: async () => {
       const n = dados.tarefas.filter((t) => t.marcaId === marca.id).length;
-      if (!(await confirmar(`Excluir a marca "${marca.nome}"?${n ? ` ${n} post(s)/tarefa(s) dela voltam para a marca principal do cliente.` : ""} Para só esconder, desmarque "Marca ativa".`))) return;
+      if (!(await confirmar(`Excluir a marca "${marca.nome}"?${n ? ` ${plural(n, "post ou tarefa dela volta", "posts e tarefas dela voltam")} para a marca principal do cliente.` : ""} Para só esconder, desmarque "Marca ativa".`))) return;
       if (n) await gravarEmLote("tarefas", dados.tarefas.filter((t) => t.marcaId === marca.id).map(({ id, ...t }) => ({ id, ...t, marcaId: "" })));
       await excluir("marcas", marca.id);
       fecharModais();
@@ -182,7 +182,7 @@ export function juntarClientes(c) {
         try {
           for (const id of ids) await juntarUm(c, porId("clientes", id), (msg) => (status.textContent = msg));
           fechar();
-          avisar(`${ids.length} cliente(s) agora são marcas de ${c.nome}.`);
+          avisar(`${plural(ids.length, "cliente agora é marca", "clientes agora são marcas")} de ${c.nome}.`);
         } catch (erro) {
           console.error(erro);
           status.textContent = "";
@@ -374,7 +374,7 @@ export function abaMarca(c, estado = {}, renderizar = () => {}) {
         podeGerir ? el("button", { class: "secundario mini", onClick: () => abrirMarca(c.id, marca) }, "Editar nome e status") : null,
         ehAdmin() ? el("button", { class: "link", onClick: async (e) => {
           const botao = e.currentTarget;
-          if (!(await confirmar(`Tirar ${marca.nome} de ${c.nome} e transformar num cliente próprio? Os ${contar(marca.id)} post(s) e tarefas dela, a identidade (logo, cores, tom de voz…), contas de anúncio e criativos vão junto. O contrato de ${c.nome} continua no grupo; o de ${marca.nome} você preenche depois na aba Marca do cliente novo.`))) return;
+          if (!(await confirmar(`Tirar ${marca.nome} de ${c.nome} e transformar num cliente próprio? Os posts e tarefas dela (${contar(marca.id)}), a identidade (logo, cores, tom de voz…), contas de anúncio e criativos vão junto. O contrato de ${c.nome} continua no grupo; o de ${marca.nome} você preenche depois na aba Marca do cliente novo.`))) return;
           botao.disabled = true;
           try {
             const novo = await separarMarca(c, marca, (msg) => avisar(msg));

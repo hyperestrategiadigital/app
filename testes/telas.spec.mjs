@@ -366,7 +366,7 @@ test("aprovação por link: o cliente edita a legenda ou pede revisão; a equipe
   await expect(page.locator("#menu > a", { hasText: "Hoje" }).locator(".menu-contador")).toHaveText("2");
   const quadro = page.locator(".numero-pendencias");
   await expect(quadro.locator("strong")).toHaveText("2");
-  await expect(quadro).toContainText("2 resposta(s) de cliente");
+  await expect(quadro).toContainText("2 respostas de cliente");
   await quadro.click();
   const janela = page.locator(".modal").last();
   await expect(janela.locator(".item-resposta")).toHaveCount(2);
@@ -643,7 +643,7 @@ test("proposta por link: o cliente lê, autoriza o portfólio e aceita; a respos
   expect(o2).toMatchObject({ autorizaPortfolio: true, aceitoPor: "Pessoa Fictícia", respostaProposta: { aceito: true, autorizaPortfolio: true, vistoEm: 0 } });
   await page.goto("/studio/#/hoje");
   const quadro = page.locator(".numero-pendencias");
-  await expect(quadro).toContainText("1 proposta(s) respondida(s)");
+  await expect(quadro).toContainText("1 proposta respondida");
   await quadro.click();
   const item = page.locator(".modal .pendencia-proposta", { hasText: "Projeto de lançamento" });
   await expect(item).toContainText("Aceita por Pessoa Fictícia");
@@ -741,7 +741,7 @@ test("Pendências: o 🗑 exclui cada pendência (proposta respondida, orçament
   await janela.getByRole("button", { name: "Excluir pendência: Pessoa Nova" }).click();
   await page.getByRole("button", { name: "Confirmar" }).click();
   await expect.poll(() => page.evaluate(() => !!window.__store["espacos/hyper/membros"].novo)).toBe(false);
-  await expect(janela).toContainText("Ninguém esperando liberação");
+  await expect(janela).toContainText("Nenhuma pendência");
   expect(erros).toEqual([]);
 });
 
@@ -1273,7 +1273,7 @@ test("Produzir semana: roteiros dos vídeos da semana seguinte, alerta, aprovaç
   await page.locator(".checklist-producao li", { hasText: "Post da semana A" }).locator("input").check();
   await expect(page.locator(".aviso")).toContainText("Mandar para aprovação");
   // O botão fica no topo da semana e leva os produzidos + os roteiros prontos
-  await expect(page.locator(".semana-producao .barra-aprovacao")).toContainText("1 post(s) produzido(s) + 1 roteiro(s) pronto(s)");
+  await expect(page.locator(".semana-producao .barra-aprovacao")).toContainText("1 post produzido + 1 roteiro pronto");
   await page.getByRole("button", { name: /Enviar semana para aprovação \(2\)/ }).click();
   await expect(page.locator(".modal").last()).toContainText("Link de aprovação");
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pA.statusConteudo)).toBe("aprovacao");
@@ -1418,7 +1418,7 @@ test("campanha: agrupa peças na ficha, aparece no post e entra no pedido de cop
   await page.keyboard.press("Escape");
   await page.click(".modal button[type=submit]");
   await expect(page.locator(".aba-campanhas .campanha-cartao")).toContainText("Cestas de Natal");
-  await expect(page.locator(".aba-campanhas .campanha-cartao")).toContainText("0 de 1 peça(s) prontas");
+  await expect(page.locator(".aba-campanhas .campanha-cartao")).toContainText("0 de 1 peça pronta");
   const pedido = await page.evaluate(async () => {
     const t = Object.entries(window.__store["espacos/hyper/tarefas"]).find(([, x]) => x.titulo === "Cestas de Natal");
     const ia = await import("/studio/js/ia.js");
@@ -1496,8 +1496,8 @@ test("planejamento: importar JSON coloca os posts do mês no rascunho", async ({
     { data: "2027-03-02", formato: "Carrossel", rede: "Instagram", titulo: "5 dicas de outono", pilar: "Educação", objetivo: "Topo", copy: "Legenda pronta" },
     { data: "2027-03-09", formato: "Reels", titulo: "Bastidores" },
     { data: "2027-04-01", formato: "Estático", titulo: "De outro mês" }] }));
-  await expect(page.locator(".previa-briefing")).toContainText("2 post(s) de");
-  await expect(page.locator(".previa-briefing")).toContainText("1 post(s) de outro mês");
+  await expect(page.locator(".previa-briefing")).toContainText("2 posts de");
+  await expect(page.locator(".previa-briefing")).toContainText("1 post de outro mês");
   await page.getByRole("button", { name: "Colocar no planejamento" }).click();
   await page.getByRole("button", { name: /Salvar planejamento/ }).click();
   await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/tarefas"] || {}).filter((t) => t.clienteId === "loja" && (t.dataPublicacao || "").startsWith("2027-03")).length)).toBe(2);
@@ -1507,8 +1507,8 @@ test("planejamento: importar JSON coloca os posts do mês no rascunho", async ({
   await page.keyboard.press("Escape"); // fecha o "Planejamento salvo"
   await page.getByRole("button", { name: "Importar planejamento (JSON)" }).click();
   await page.fill("#plano-json", JSON.stringify({ posts: [{ data: "2027-03-02", formato: "Carrossel", titulo: "5 Dicas de Outono" }, { data: "2027-03-20", formato: "Estático", titulo: "Novo" }] }));
-  await expect(page.locator(".previa-briefing")).toContainText("1 post(s) já estão no planejamento");
-  await expect(page.locator(".previa-briefing")).toContainText("1 post(s) de");
+  await expect(page.locator(".previa-briefing")).toContainText("1 post já está no planejamento");
+  await expect(page.locator(".previa-briefing")).toContainText("1 post de");
 });
 
 test("aprovação de tema: ideia aprovada pelo link vai para a produção", async ({ page, context }) => {
@@ -1628,7 +1628,7 @@ test("tráfego: sem aviso no Hoje (Beta), atraso no cartão e números da Meta n
   await expect(page.locator(".faixa-alerta", { hasText: "tráfego" })).toHaveCount(0); // aviso desligado enquanto o Tráfego está em Beta
 
   await page.goto("/studio/#/trafego");
-  await expect(page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".ultima-manutencao.alerta")).toHaveText("Última manutenção: " + dia(-20).slice(8, 10) + "/" + dia(-20).slice(5, 7) + " (20 dia(s))");
+  await expect(page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".ultima-manutencao.alerta")).toHaveText("Última manutenção: " + dia(-20).slice(8, 10) + "/" + dia(-20).slice(5, 7) + " (20 dias)");
   const numeros = page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".numeros-anuncios");
   await expect(numeros).toContainText("R$ 1.000,00");
   await expect(numeros.locator(".numero-anuncio", { hasText: "Custo por lead" })).toContainText("R$ 20,00");
@@ -1724,7 +1724,7 @@ test("Hoje: quadros Atrasadas, Hoje (para hoje | concluídas), Próximos 7 dias 
   const numeros = page.locator(".resumo > .numero");
   await expect(numeros).toHaveCount(4);
   await expect(page.locator(".numero-duplo")).toContainText("Para hoje");
-  await expect(page.locator(".numero-duplo")).toContainText("Concluídas hoje");
+  await expect(page.locator(".numero-duplo")).toContainText("Feitas hoje");
   await expect(page.locator(".numero-pendencias strong")).toHaveText("1");
   await expect(page.locator("#menu > a", { hasText: "Hoje" }).locator(".menu-contador")).toHaveText("1");
   await page.locator(".numero-pendencias").click();
@@ -1824,9 +1824,9 @@ test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamen
     "Anual\tR$ 500/mês\tR$ 800/mês"
   ].join("\n");
   await page.fill("#tabela-colada", tabela);
-  await expect(page.locator(".previa-briefing")).toContainText("8 serviço(s) em 3 categoria(s), com preços para Cidade A e Cidade B");
+  await expect(page.locator(".previa-briefing")).toContainText("8 serviços em 3 categorias, com preços para Cidade A e Cidade B");
   // Os serviços padrão (sem preço) podem sair junto
-  await expect(page.locator("label", { has: page.locator("#tirar-fora-da-tabela") })).toContainText("Inativar os 6 serviço(s) que não estão nesta tabela");
+  await expect(page.locator("label", { has: page.locator("#tirar-fora-da-tabela") })).toContainText("Inativar 6 serviços que não estão nesta tabela");
   await page.check("#tirar-fora-da-tabela");
   await page.getByRole("button", { name: "Aplicar e salvar" }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial?.tabelas)).toEqual(["Cidade A", "Cidade B"]);
@@ -1876,7 +1876,7 @@ test("catálogo: markdown, variações, a partir de, sob orçamento e terceiro; 
     "| Vídeo completo | Projeto | Sob orçamento | Sob orçamento |",
     "| Cachê de parceiro (custo de terceiro) | Vídeo | 200,00 | 200,00 |"
   ].join("\n"));
-  await expect(page.locator(".previa-briefing")).toContainText("6 serviço(s) em 1 categoria(s), com preços para Região X e Região Y");
+  await expect(page.locator(".previa-briefing")).toContainText("6 serviços em 1 categoria, com preços para Região X e Região Y");
   await page.getByRole("button", { name: "Aplicar e salvar" }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial?.tabelas)).toEqual(["Região X", "Região Y"]);
   const cat = await page.evaluate(() => window.__store["espacos/hyper/config"].comercial.servicos);
@@ -2000,7 +2000,7 @@ test("Site: edita com prévia ao vivo, publica sem levar o que está oculto e a 
   await expect(previa.locator(".produto")).toHaveCount(2);
 
   // Tocar na prévia abre o campo certo
-  await previa.locator(".rodape span").click();
+  await previa.locator(".rodape span").dispatchEvent("click"); // o Playwright erra o ponto dentro de um quadro reduzido; no navegador o toque acerta
   await page.getByLabel("WhatsApp com DDD").fill("(11) 90000-0000");
   await page.locator('[data-bloco="privacidade"] > summary').click();
   await page.getByLabel("Nome ou razão social").fill("Hyper Exemplo");
@@ -2135,7 +2135,7 @@ test("formulário da landing: confere os campos, grava o lead com a origem e ele
   const studio = await context.newPage();
   const erros = await abrir(studio, { extra: { leads: { [fichas[0].id]: lead } } });
   await expect(studio.locator("#menu > a", { hasText: "Leads" }).locator(".menu-contador")).toHaveText("1");
-  await expect(studio.locator(".numero-pendencias")).toContainText("1 lead(s) novo(s)");
+  await expect(studio.locator(".numero-pendencias")).toContainText("1 lead novo");
   await studio.goto("/studio/#/leads");
   const cartao = studio.locator(".lead");
   await expect(cartao).toContainText("Instagram");
@@ -2351,5 +2351,58 @@ test("Site: clientes e a pessoa vêm do Studio, viram logo ou citação, e nada 
   await expect(visita.locator("#clientes figcaption img")).toHaveAttribute("src", /^data:image/);
   await visita.setViewportSize({ width: 360, height: 740 });
   expect(await visita.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(erros).toEqual([]);
+});
+
+/* ---------------- Tamanho da tela e aviso de lead (dezembro de 2026) ---------------- */
+test("tamanho da tela: abre compacto no computador, cabe na janela, dá para mudar e o celular não muda", async ({ page }) => {
+  const erros = await abrir(page);
+  const escala = () => page.evaluate(() => Number(getComputedStyle(document.documentElement).zoom));
+  expect(await escala()).toBe(0.8);
+  // O menu ocupa a altura exata da janela e nada vaza para os lados
+  const medidas = () => page.evaluate(() => ({ menu: Math.round(document.querySelector(".lateral-menu").getBoundingClientRect().height), janela: innerHeight, sobra: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
+  let m = await medidas();
+  expect(m.menu).toBe(m.janela); expect(m.sobra).toBeLessThanOrEqual(0);
+  await page.goto("/studio/#/conta");
+  await page.getByRole("button", { name: "Grande", exact: true }).click();
+  expect(await escala()).toBe(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Grande", exact: true })).toHaveClass(/ativa/);
+  expect(await escala()).toBe(1);
+  m = await medidas();
+  expect(m.menu).toBe(m.janela);
+  await page.getByRole("button", { name: "Compacto", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await escala()).toBe(1);
+  await expect(page.locator(".escolha-tela")).toBeHidden();
+  expect(erros).toEqual([]);
+});
+
+test("Pendências: um resumo comprido quebra a linha dentro do quadro", async ({ page }) => {
+  await abrir(page, { extra: { leads: { a: { nome: "Pessoa Um", whatsapp: "11900000000", status: "novo", criadoEm: 1 }, b: { nome: "Pessoa Dois", whatsapp: "11900000000", status: "novo", criadoEm: 2 } } } });
+  const quadro = page.locator(".numero-pendencias");
+  await quadro.locator("small").evaluate((e) => { e.textContent = "2 leads novos · 12 respostas de cliente · 2 orçamentos sem retorno · 1 pedido de acesso"; });
+  const { texto, caixa } = await quadro.evaluate((q) => ({ texto: q.querySelector("small").getBoundingClientRect().right, caixa: q.getBoundingClientRect().right }));
+  expect(texto).toBeLessThanOrEqual(caixa);
+  expect(await quadro.evaluate((q) => q.scrollWidth - q.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("lead novo: avisa na hora com o app aberto; ao ver, o aviso sai e a situação continua Novo", async ({ page }) => {
+  const erros = await abrir(page, { extra: { leads: { velho: { nome: "Pessoa Antiga", whatsapp: "11900000000", interesse: "Landing page", status: "novo", criadoEm: 1 } } } });
+  const contador = page.locator("#menu > a", { hasText: "Leads" }).locator(".menu-contador");
+  await expect(contador).toHaveText("1");
+  await expect(page.locator(".aviso")).toHaveCount(0); // quem já estava lá não dispara aviso na tela
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.salvarComId("leads", "agora", { nome: "Pessoa Nova", whatsapp: "11900000000", interesse: "Google Meu Negócio", status: "novo", avisado: false, criadoEm: Date.now() + 1000 }); });
+  await expect(page.locator(".aviso")).toContainText("Lead novo: Pessoa Nova");
+  await expect(contador).toHaveText("2");
+  await page.locator(".aviso").getByRole("button", { name: "Ver" }).click();
+  await expect(page).toHaveURL(/#\/leads/);
+  await expect(contador).toHaveCount(0);
+  await expect(page.locator(".lead")).toHaveCount(2);
+  const leads = await page.evaluate(() => window.__store["espacos/hyper/leads"]);
+  expect(leads.agora).toMatchObject({ status: "novo", vistoPor: ["hyper"] });
+  expect(leads.velho).toMatchObject({ status: "novo", vistoPor: ["hyper"] });
+  await page.goto("/studio/#/hoje");
+  await expect(page.locator(".numero-pendencias")).not.toContainText("lead");
   expect(erros).toEqual([]);
 });

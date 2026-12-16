@@ -1,6 +1,6 @@
 // Compromissos: reuniões, gravações externas, visitas — o que mexe na sua rotina.
 // Aparecem no calendário separados dos posts e podem ir para a sua Google Agenda pessoal.
-import { el, formulario, confirmar, avisar, hojeISO, fecharModais } from "./ui.js";
+import { el, formulario, confirmar, avisar, hojeISO, fecharModais, plural } from "./ui.js";
 import { ehAdmin, eu } from "./permissoes.js";
 import { dados, criar, atualizar, excluir, porId, opcoesClientes, desfazerExclusao } from "./db.js";
 import { sincronizar, linkGoogleAgenda, agendaConectada, configEquipe, emailsParticipantes } from "./agenda.js";
@@ -71,7 +71,7 @@ export function abrirCompromisso(comp = {}) {
       const convidados = emailsParticipantes(salvo).length;
       const naAgenda = v.sincronizar && agendaConectada();
       avisar(`${editando ? "Compromisso atualizado" : "Compromisso criado"}.${naAgenda
-        ? (editando && salvo.googleEventId ? ` A Google Agenda${convidados ? ` de todos os ${convidados} participantes` : ""} é atualizada em instantes.` : ` Vai para a Google Agenda${convidados ? ` com convite para ${convidados} pessoa(s)` : ""} em instantes.`)
+        ? (editando && salvo.googleEventId ? ` A Google Agenda${convidados ? ` de todos os ${convidados} participantes` : ""} é atualizada em instantes.` : ` Vai para a Google Agenda${convidados ? ` com convite para ${plural(convidados, "pessoa", "pessoas")}` : ""} em instantes.`)
         : ""}`);
     }
   });
@@ -94,9 +94,9 @@ export function cartaoCompromisso(c) {
 export function avisoPendentes() {
   const pendentes = dados.compromissos.filter((c) => c.sincronizar && !c.googleEventId && (c.data || "") >= hojeISO());
   if (!pendentes.length) return null;
-  if (!agendaConectada()) return el("p", { class: "faixa-aviso" }, `${pendentes.length} compromisso(s) esperando a Google Agenda. `,
+  if (!agendaConectada()) return el("p", { class: "faixa-aviso" }, `${plural(pendentes.length, "compromisso", "compromissos")} esperando a Google Agenda. `,
     ehAdmin() ? el("a", { href: "#/config" }, "A agenda automática ainda não sincronizou: Ajustes → E-mails e automações → Testar agenda →") : "A agenda automática ainda não está funcionando: avise um administrador.");
-  return el("p", { class: "faixa-aviso" }, `${pendentes.length} compromisso(s) indo para a Google Agenda (o script da Hyper sincroniza a cada 5 minutos). `,
+  return el("p", { class: "faixa-aviso" }, `${plural(pendentes.length, "compromisso", "compromissos")} indo para a Google Agenda (o script da Hyper sincroniza a cada 5 minutos). `,
     el("button", { class: "mini", onClick: async (e) => {
       e.currentTarget.disabled = true;
       avisar((await sincronizar()) ? "Sincronização pedida. Os convites saem em instantes." : "O script vai sincronizar nos próximos minutos.");

@@ -2,7 +2,7 @@
 // Banco (espacos/hyper/site): `rascunho` (salvo sozinho), `publicado` (o que o visitante lê, sem nada interno),
 // `historico` (últimas versões completas; a primeira é a que está no ar), `imagens` (ids enviados) e `img-...` (uma imagem cada).
 // O conteúdo padrão e o HTML vêm de public/landing (conteudo.js e montar.js), os mesmos arquivos que a página usa.
-import { el, avisar, confirmar, abrirModal, fmtData, hojeISO, diasAte } from "../ui.js";
+import { el, avisar, confirmar, abrirModal, fmtData, hojeISO, diasAte, plural } from "../ui.js";
 import { dados, lerSub, salvarSub, excluirSub, marcasDo } from "../db.js";
 import { eu } from "../permissoes.js";
 import { lerComoDataURL, carregarImagem } from "../arquivos.js";
@@ -301,7 +301,7 @@ function puxarClientes(refazer) {
     try {
       for (const x of marcados) conteudo.clientes.itens.push({ nome: x.nome, servico: "", depoimento: "", autor: "", escuro: false, imagem: x.logo ? (await guardarImagem(x.logo)).id : "" });
       fechar(); refazer(); editou();
-      avisar(`${marcados.size} cliente(s) na página. Confira na prévia e publique.`);
+      avisar(`${plural(marcados.size, "cliente", "clientes")} na página. Confira na prévia e publique.`);
     } catch (e) { avisar("Não consegui trazer: " + e.message, "erro"); botao.disabled = false; }
   } }, "Pôr na página");
   const fechar = abrirModal("Clientes do Studio", el("div", {},
@@ -371,7 +371,7 @@ function blocoCampanha() {
   const atualizar = () => { aviso.textContent = !k.ativa ? "Desligada: o site mostra as perguntas e os títulos permanentes, sem preço (a não ser nos serviços marcados para mostrar sempre)."
     : !k.ate ? "Ligada, sem data para terminar. Escolha uma data para ela sair do ar sozinha."
     : !campanhaValendo(conteudo) ? "A data já passou: o site voltou sozinho para a versão permanente."
-    : `Ligada. Depois de ${fmtData(k.ate)}${diasAte(k.ate) ? ` (daqui a ${diasAte(k.ate)} dia(s))` : " (hoje)"} o site volta sozinho para a versão permanente.`; };
+    : `Ligada. Depois de ${fmtData(k.ate)}${diasAte(k.ate) ? ` (daqui a ${plural(diasAte(k.ate), "dia", "dias")})` : " (hoje)"} o site volta sozinho para a versão permanente.`; };
   atualizar();
   return bloco("campanha", "Campanha", "Preços, selo e títulos de época", () => [
     chave(k, "ativa", "Campanha ligada", atualizar), aviso,

@@ -137,6 +137,7 @@ function renderizar() {
   document.body.classList.toggle("modo-cliente", ehCliente());
   montarMenu();
   montarNavMovel(nome);
+  if (ehAdmin()) leads.avisarLeadNovo();
   document.title = `${r.titulo} · Hyper Studio`;
   const area = $("conteudo");
   if (r.fixa && area.querySelector(`[data-fixa="${nome}"]`)) return;

@@ -1,5 +1,5 @@
 // Tráfego pago: contas de anúncio por cliente, verba e diário de manutenções.
-import { el, formulario, confirmar, avisar, hojeISO, addDias, fmtData, fmtMoeda, diasAte, linkExterno, vazio, fecharModais } from "../ui.js";
+import { el, formulario, confirmar, avisar, hojeISO, addDias, fmtData, fmtMoeda, diasAte, linkExterno, vazio, fecharModais, plural } from "../ui.js";
 import { dados, criar, atualizar, excluir, opcoesClientes, clientesAtivos, marcasDo, porId } from "../db.js";
 import { cabecalho, seloCliente, corCliente } from "./componentes.js";
 import { PLATAFORMAS } from "../constantes.js";
@@ -192,7 +192,7 @@ export function render({ params, estado, renderizar } = {}) {
           : el("button", { class: "link", onClick: () => abrirConta({ clienteId: c.id }) }, "+ cadastrar conta"),
         numerosAnuncios(suas, addDias(hojeISO(), -30), addDias(hojeISO(), -1), renderizar, { titulo: "Últimos 30 dias" }),
         el("div", { class: `ultima-manutencao ${dias === null || dias > DIAS_MANUTENCAO ? "alerta" : "ok"}` },
-          u ? `Última manutenção: ${fmtData(u.data, true)} (${dias === 0 ? "hoje" : `${dias} dia(s)`})` : "Nenhuma manutenção registrada"),
+          u ? `Última manutenção: ${fmtData(u.data, true)} (${dias === 0 ? "hoje" : plural(dias, "dia", "dias")})` : "Nenhuma manutenção registrada"),
         el("div", { class: "acoes-esquerda" },
           el("button", { class: "mini", onClick: () => abrirManutencao({ clienteId: c.id, data: hojeISO(), plataforma: suas[0]?.plataforma }) }, "Registrar manutenção"),
           suas.some((x) => x.plataforma === "Meta Ads") ? el("a", { class: "botao-link secundario mini", href: `#/relatorios/${c.id}` }, "📊 Campanhas, criativos e IA") : null));

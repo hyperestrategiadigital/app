@@ -1,7 +1,7 @@
 // Usuários e equipe (só administradores; qualquer administrador gerencia): pedidos de acesso,
 // convites por e-mail, quem está no espaço, o que cada um pode ver (áreas e clientes) e a equipe sem conta.
 // Toda pessoa entra como "básico"; pelo convite, já entra com o acesso definido aqui.
-import { el, avisar, confirmar, hojeISO, vazio, formulario } from "../ui.js";
+import { el, avisar, confirmar, hojeISO, vazio, formulario, plural } from "../ui.js";
 import { dados, atualizar, excluir, espacoInfo, salvarComId, listarConvites, salvarConvite, excluirConvite, gravarEmLote, carregarArquivo } from "../db.js";
 import { cabecalho, avatar, opcoesResponsaveis } from "./componentes.js";
 import { AREAS, AREAS_EQUIPE, eu, rotuloArea } from "../permissoes.js";
@@ -50,7 +50,7 @@ function editorAcesso(inicial, { travarAdmin = false } = {}) {
   };
   listaCliente.addEventListener("change", desenharMarcas);
   desenharMarcas();
-  const blocoCliente = el("div", {}, el("div", { class: "campo" }, el("span", {}, "Cliente(s) desta pessoa"), listaCliente), listaMarcas);
+  const blocoCliente = el("div", {}, el("div", { class: "campo" }, el("span", {}, "Clientes desta pessoa"), listaCliente), listaMarcas);
 
   const atualizarVisao = () => {
     tipo = radios.map((l) => l.querySelector("input")).find((i) => i.checked)?.value || "equipe";
@@ -92,7 +92,7 @@ function resumoAcesso(m) {
     const marcas = (m.marcas || []).map((id) => (dados.marcas || []).find((x) => x.id === id)?.nome).filter(Boolean);
     return `Cliente · ${marcas.length ? marcas.join(", ") : nomesDe(m.clientes).join(", ") || "nenhum cliente"}`;
   }
-  return [(m.permissoes || []).filter((a) => a !== "financeiro").map(rotuloArea).join(" · ") || "Equipe (básico)", m.acessoClientes === "alguns" ? `${(m.clientes || []).length} cliente(s)` : null].filter(Boolean).join(" · ");
+  return [(m.permissoes || []).filter((a) => a !== "financeiro").map(rotuloArea).join(" · ") || "Equipe (básico)", m.acessoClientes === "alguns" ? plural((m.clientes || []).length, "cliente", "clientes") : null].filter(Boolean).join(" · ");
 }
 
 /** Junta ao acesso atual o que a pessoa pediu (para o administrador só conferir e salvar). */
@@ -216,7 +216,7 @@ export function render({ renderizar }) {
   const membros = [...dados.membros].sort((a, b) => ordem(a) - ordem(b) || (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
   const pendentes = membros.filter((m) => m.status === "pendente" || m.pedido).length;
   return el("div", { class: "tela" },
-    cabecalho("Usuários e equipe", pendentes ? `${pendentes} pedido(s) aguardando um administrador` : `${membros.length} pessoa(s) no espaço da Hyper`,
+    cabecalho("Usuários e equipe", pendentes ? `${plural(pendentes, "pedido", "pedidos")} aguardando um administrador` : `${plural(membros.length, "pessoa", "pessoas")} no espaço da Hyper`,
       el("button", { class: "destaque", onClick: () => abrirConvite(renderizar) }, "+ Adicionar usuário")),
     el("div", { class: "explica-rotinas" },
       el("strong", {}, "Como funciona: "), "adicione a pessoa pelo e-mail da conta Google dela (ela recebe um convite e já entra liberada) ou peça para ela abrir o app e pedir acesso: o pedido aparece aqui para qualquer administrador aprovar. ",
@@ -251,13 +251,13 @@ function blocoPassarTarefas(renderizar) {
       await carregarArquivo();
       const alvo = todas().filter(([, t]) => (de.value === "*" || (t.responsavel || SEM) === de.value) && (t.responsavel || "") !== para.value);
       if (!alvo.length) { avisar(`Nada para mudar: já está tudo com ${para.value}.`); return; }
-      if (!(await confirmar(`Passar ${alvo.length} tarefa(s) para ${para.value}?`))) return;
+      if (!(await confirmar(`Passar ${plural(alvo.length, "tarefa", "tarefas")} para ${para.value}?`))) return;
       botao.disabled = true;
       try {
         for (const col of ["tarefas", "tarefasArquivo"]) {
           await gravarEmLote(col, alvo.filter(([c]) => c === col).map(([, { arquivada, ...t }]) => ({ ...t, responsavel: para.value })));
         }
-        avisar(`${alvo.length} tarefa(s) agora são de ${para.value}.`);
+        avisar(`${plural(alvo.length, "tarefa agora é", "tarefas agora são")} de ${para.value}.`);
         renderizar();
       } catch (erro) { avisar(erro.message, "erro"); botao.disabled = false; }
     } }, "Passar tarefas")));
