@@ -11,7 +11,7 @@ import { numeroWhatsapp } from "../../../landing/montar.js";
 export const STATUS_LEAD = [["novo", "Novo"], ["conversa", "Em conversa"], ["proposta", "Proposta enviada"], ["cliente", "Virou cliente"], ["perdido", "Não fechou"]];
 const ROTULO = Object.fromEntries(STATUS_LEAD);
 const CLASSE = { novo: "alerta", conversa: "andamento", proposta: "andamento", cliente: "ok" };
-const ORIGENS = { direto: "Direto no site", "instagram.com": "Instagram", instagram: "Instagram", "facebook.com": "Facebook", facebook: "Facebook", "google.com": "Google", "google.com.br": "Google", google: "Google", "tiktok.com": "TikTok", tiktok: "TikTok" };
+const ORIGENS = { direto: "Direto no site", "instagram.com": "Instagram", instagram: "Instagram", ig: "Instagram", "facebook.com": "Facebook", facebook: "Facebook", fb: "Facebook", "google.com": "Google", "google.com.br": "Google", google: "Google", "tiktok.com": "TikTok", tiktok: "TikTok" };
 const origemDe = (l) => ORIGENS[(l.origem || "").toLowerCase()] || l.origem || "Sem origem";
 const dataDe = (l) => { const d = new Date(l.criadoEm || 0); return { dia: hojeISO(d), hora: d.toTimeString().slice(0, 5) }; };
 

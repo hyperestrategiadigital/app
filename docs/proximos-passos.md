@@ -53,7 +53,8 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 
 ## Pendências de configuração (fora do código)
 
-- Domínio `sejahyper.com.br`: conectar no Hosting, autorizar no Authentication e na Meta, e salvar de novo os e-mails automáticos em Ajustes (passos no README).
+- Domínio `sejahyper.com.br`: conectado em 16/12/2026. Conferir o endereço novo no app da Meta e salvar de novo os e-mails automáticos em Ajustes.
+- Janeiro de 2027: trocar o selo "fim de ano" da campanha na tela Site; a campanha sai sozinha depois de 31/01.
 
 - Dar à conta de serviço do GitHub os papéis "Administrador do Firebase Rules" e "Consumidor do Service Usage", para o deploy publicar as regras sozinho (hoje as regras são coladas no console).
 - Confirmar qual banco do Firestore está em uso (`(default)` aparece em Ajustes → Backup).
