@@ -234,7 +234,7 @@ function blocoMeta() {
       el("summary", {}, "Como configurar o app da Meta (tipo Negócio)"),
       el("ol", { class: "passos" },
         li("Em ", el("a", { href: "https://developers.facebook.com/apps/", target: "_blank", rel: "noopener" }, "developers.facebook.com → Meus apps"), ", abra o app (tipo Negócio) e copie o App ID do topo."),
-        li("Produto \"Login do Facebook para Empresas\" → Definições (Settings): deixe Login no OAuth do cliente, Login no OAuth da Web e Login com o SDK do JavaScript em Sim. Em \"Domínios permitidos para o SDK do JavaScript\" e em \"URIs de redirecionamento do OAuth válidos\" coloque ", el("code", {}, location.origin + "/"), ". Salve."),
+        li("Produto \"Login do Facebook para Empresas\" → Definições (Settings): deixe Login no OAuth do cliente, Login no OAuth da Web e Login com o SDK do JavaScript em Sim. Em \"Domínios permitidos para o SDK do JavaScript\" e em \"URIs de redirecionamento do OAuth válidos\" coloque ", el("code", {}, location.origin + location.pathname), ". Salve."),
         li("Se aparecer o aviso \"requires advanced access\": clique em Get Advanced Access e peça o acesso avançado de ", el("code", {}, "public_profile"), " (é automático)."),
         li("Em Configurações do app → Básico: Domínios do app = ", el("code", {}, location.hostname), ". Salve."),
         li("Login do Facebook para Empresas → Configurações (Configurations) → Criar configuração. Nome: Relatórios Hyper. Variação: Login geral. Token: Token de acesso do usuário. Permissões: ",

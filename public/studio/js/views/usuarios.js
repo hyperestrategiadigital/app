@@ -223,7 +223,7 @@ export function render({ renderizar }) {
       "Áreas: ", el("strong", {}, "Conteúdo"), " (posts, planejamento, copy, marca), ", el("strong", {}, "Tráfego pago"), " (contas, verbas, manutenções) e ",
       el("strong", {}, "Financeiro"), " (mensalidades, cobranças, orçamentos). Em ", el("strong", {}, "Clientes que pode ver"), " você limita a pessoa a alguns clientes: ela não vê os outros nem no banco."),
     !emailAtivo() ? el("p", { class: "faixa-aviso" }, "E-mails automáticos desligados: convites e liberações não avisam por e-mail. ", el("a", { href: "#/config" }, "Ligar em Ajustes →")) : null,
-    el("p", { class: "subtitulo" }, "Link do app: ", el("a", { href: location.origin, target: "_blank", rel: "noopener" }, location.origin)),
+    el("p", { class: "subtitulo" }, "Link do app: ", el("a", { href: location.origin + location.pathname, target: "_blank", rel: "noopener" }, location.origin + location.pathname)),
     blocoConvites(renderizar),
     membros.length ? el("div", { class: "lista-membros" }, membros.map(cartaoMembro)) : vazio("Ninguém ainda."),
     blocoEquipe(),

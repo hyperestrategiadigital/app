@@ -21,6 +21,14 @@ export async function migrarFormatos() {
   return posts.length;
 }
 
+/** O Instagram da Hyper mudou: troca o antigo no rodapé das propostas novas (as já enviadas não mudam). */
+export async function atualizarInstagramHyper() {
+  const contratada = dados.config.find((c) => c.id === "comercial")?.contratada;
+  if (!/hyper\.estrategiadigital/i.test(contratada?.instagram || "")) return 0;
+  await atualizar("config", "comercial", { contratada: { ...contratada, instagram: "@seja.hyper" } });
+  return 1;
+}
+
 // Tipos de tarefa antigos (13) → os 8 atuais. Só mexe nas tarefas que ainda têm tipo antigo.
 export async function migrarTipos() {
   const antigas = dados.tarefas.filter((t) => TIPO_ANTIGO[t.tipo]);

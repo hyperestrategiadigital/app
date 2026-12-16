@@ -53,6 +53,8 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 
 ## Pendências de configuração (fora do código)
 
+- Domínio `sejahyper.com.br`: conectar no Hosting, autorizar no Authentication e na Meta, e salvar de novo os e-mails automáticos em Ajustes (passos no README).
+
 - Dar à conta de serviço do GitHub os papéis "Administrador do Firebase Rules" e "Consumidor do Service Usage", para o deploy publicar as regras sozinho (hoje as regras são coladas no console).
 - Confirmar qual banco do Firestore está em uso (`(default)` aparece em Ajustes → Backup).
 - Atualizar o Apps Script com a versão de `docs/email/Codigo.gs` quando ele mudar (última mudança: 25/11/2026, backup com as campanhas).
@@ -60,6 +62,9 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 - Meta: `ads_read` na configuração do Login para Empresas (feito pelo Matheus em 26/11/2026).
 
 ## Feito
+
+- 16/12/2026: formulário de contato na landing e tela Leads no Studio (precisa colar o `docs/email/Codigo.gs` novo no Apps Script para o aviso por e-mail).
+- 16/12/2026: landing page da Hyper na raiz, Hyper Studio em `/studio` (endereços antigos redirecionam) e tela Site em Administração para editar a landing.
 
 - 14/12/2026: juntar semanas no Produzir semana (férias) e "+ Novo → Material para aprovação" (link com posts do app e material feito fora).
 

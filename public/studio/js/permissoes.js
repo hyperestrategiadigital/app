@@ -46,6 +46,7 @@ export function colecoesPermitidas() {
   if (ehCliente()) return ["clientes", "marcas", "tarefas", "membros"];
   const base = ["clientes", "marcas", "tarefas", "compromissos", "recorrencias", "membros", "campanhas"];
   if (pode("financeiro")) base.push("financeiro", "orcamentos", "contratos", "propostas");
+  if (ehAdmin()) base.push("leads");
   if (pode("trafego")) base.push("contasAds", "manutencoes");
   if (pode("conteudo")) base.push("aprovacoes");
   return base;

@@ -259,6 +259,39 @@ service cloud.firestore {
         allow write: if admin();
       }
 
+      // Leads: o visitante do site só cria a ficha, com estes campos e sempre como "novo"; ler e mexer é só do administrador.
+      // O id é "<minuto>-<0 a 9>": como criar por cima de outro não é permitido, cada minuto tem 10 vagas (freia robô).
+      match /leads/{id} {
+        function fichaDoSite(d) {
+          return d.keys().hasOnly(['nome', 'whatsapp', 'interesse', 'mensagem', 'origem', 'campanha', 'aparelho', 'status', 'avisado', 'criadoEm'])
+            && d.keys().hasAll(['nome', 'whatsapp', 'interesse', 'mensagem', 'origem', 'campanha', 'aparelho', 'status', 'avisado', 'criadoEm'])
+            && d.nome is string && d.nome.size() >= 2 && d.nome.size() <= 80
+            && d.whatsapp is string && d.whatsapp.size() >= 10 && d.whatsapp.size() <= 20
+            && d.interesse is string && d.interesse.size() <= 120
+            && d.mensagem is string && d.mensagem.size() <= 1000
+            && d.origem is string && d.origem.size() <= 80
+            && d.campanha is string && d.campanha.size() <= 120
+            && d.aparelho in ['celular', 'computador']
+            && d.status == 'novo' && d.avisado == false
+            && d.criadoEm is int
+            && d.criadoEm > request.time.toMillis() - 600000 && d.criadoEm < request.time.toMillis() + 600000;
+        }
+        function vagaDoMinuto(i) {
+          return i.matches('[0-9]{8}-[0-9]')
+            && int(i.split('-')[0]) * 60000 > request.time.toMillis() - 660000
+            && int(i.split('-')[0]) * 60000 < request.time.toMillis() + 600000;
+        }
+        allow create: if (esp == 'hyper' && fichaDoSite(request.resource.data) && vagaDoMinuto(id)) || admin();
+        allow read, update, delete: if admin();
+      }
+
+      // Landing page (raiz do domínio): qualquer visitante lê o conteúdo publicado e as imagens dele, um documento por vez.
+      // Rascunho, histórico e toda gravação são só dos administradores (Administração → Site).
+      match /site/{id} {
+        allow get: if id == 'publicado' || id.matches('img-.*') || admin();
+        allow list, write: if admin();
+      }
+
       // Coisas pessoais de cada um da equipe (ex.: Google Agenda conectada)
       match /pessoal/{uid}/{documento=**} {
         allow read, write: if ativo() && request.auth.uid == uid;

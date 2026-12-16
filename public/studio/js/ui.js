@@ -107,7 +107,8 @@ export function abrirModal(titulo, conteudo, { largo = false, aoFechar = null } 
   const fundo = el("div", { class: "modal-fundo", onMousedown: (e) => { if (e.target === fundo) fechar(); } }, caixa);
   document.body.append(fundo);
   document.addEventListener("keydown", esc);
-  setTimeout(() => caixa.querySelector("input, select, textarea")?.focus(), 30);
+  // Quem já começou a preencher não perde o foco para o primeiro campo
+  setTimeout(() => { if (!caixa.contains(document.activeElement)) caixa.querySelector("input, select, textarea")?.focus(); }, 30);
   return fechar;
 }
 

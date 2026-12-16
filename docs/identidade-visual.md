@@ -1,10 +1,10 @@
 # Identidade visual Hyper
 
-Guia para tudo que for construído neste repositório. Os arquivos originais da marca estão em `docs/marca/` (1 a 43). Os tokens prontos para o código estão no topo de `public/css/style.css`.
+Guia para tudo que for construído neste repositório. Os arquivos originais da marca estão em `docs/marca/` (1 a 43). Os tokens prontos para o código estão no topo de `public/studio/css/style.css`.
 
 ## Logo
 
-| Arquivo (`public/img/`) | Quando usar |
+| Arquivo (`public/studio/img/`) | Quando usar |
 |---|---|
 | `logo-branco.png` | Wordmark "hyper" sobre fundo roxo, petróleo, cinza ou preto |
 | `logo-roxo.png` | Wordmark sobre fundo branco ou claro |

@@ -1,4 +1,5 @@
 // Pendências: tudo o que espera por alguém da equipe, num lugar só (card "Pendências" do Hoje e número no menu).
+// - leads novos do site (administradores): chamar no WhatsApp, na tela Leads;
 // - respostas de clientes pelo link de aprovação (quem é do conteúdo): ver e decidir;
 // - pedidos de acesso de usuários novos ou de mais acesso (administradores): liberar em Usuários;
 // - compromissos esperando a Google Agenda;
@@ -9,6 +10,7 @@ import { pode, ehAdmin } from "./permissoes.js";
 import { respostasPendentes, listaRespostas } from "./aprovacoes.js";
 import { avisoPendentes } from "./compromissos.js";
 import { contarPendenciasComercial, listaPendenciasComercial, propostasRespondidas, orcamentosSemRetorno } from "./propostas.js";
+import { leadsNovos } from "./views/leads.js";
 import { hojeISO } from "./ui.js";
 
 const pedidosDeAcesso = () => (ehAdmin() ? dados.membros.filter((m) => m.status === "pendente" || m.pedido) : []);
@@ -16,7 +18,7 @@ const agendaEsperando = () => dados.compromissos.filter((c) => c.sincronizar && 
 
 /** Quantas pendências a pessoa tem agora (o número do card e do menu). */
 export function contarPendencias() {
-  return (pode("conteudo") ? respostasPendentes().length : 0) + pedidosDeAcesso().length + (agendaEsperando().length ? 1 : 0) + contarPendenciasComercial();
+  return (pode("conteudo") ? respostasPendentes().length : 0) + leadsNovos().length + pedidosDeAcesso().length + (agendaEsperando().length ? 1 : 0) + contarPendenciasComercial();
 }
 
 /** Resumo curto para o card (ex.: "3 respostas de cliente · 1 pedido de acesso"). */
@@ -25,7 +27,8 @@ export function resumoPendencias() {
   const p = pedidosDeAcesso().length;
   const a = agendaEsperando().length;
   const pr = propostasRespondidas().length, sr = orcamentosSemRetorno().length;
-  return [r ? `${r} resposta(s) de cliente` : "", pr ? `${pr} proposta(s) respondida(s)` : "", sr ? `${sr} orçamento(s) sem retorno` : "", p ? `${p} pedido(s) de acesso` : "", a ? `${a} compromisso(s) na agenda` : ""].filter(Boolean).join(" · ");
+  const l = leadsNovos().length;
+  return [l ? `${l} lead(s) novo(s)` : "", r ? `${r} resposta(s) de cliente` : "", pr ? `${pr} proposta(s) respondida(s)` : "", sr ? `${sr} orçamento(s) sem retorno` : "", p ? `${p} pedido(s) de acesso` : "", a ? `${a} compromisso(s) na agenda` : ""].filter(Boolean).join(" · ");
 }
 
 /** Janela com todas as pendências, em seções. */
@@ -34,6 +37,10 @@ export function abrirPendencias(abrirPost, aoMudar = () => {}) {
   const montar = () => {
     const pedidos = pedidosDeAcesso();
     const secoes = [
+      ehAdmin() && leadsNovos().length ? el("section", { class: "secao-pendencias" },
+        el("h3", {}, `Leads novos (${leadsNovos().length})`),
+        el("p", { class: "subtitulo" }, leadsNovos().slice(0, 5).map((l) => `${l.nome} (${l.interesse || "sem interesse marcado"})`).join(", ")),
+        el("a", { class: "botao-link mini", href: "#/leads", onClick: () => fechar() }, "Chamar em Leads →")) : null,
       pode("conteudo") ? el("section", { class: "secao-pendencias" },
         el("h3", {}, `Respostas dos clientes (${respostasPendentes().length})`),
         el("p", { class: "subtitulo" }, "O que os clientes responderam pelo link de aprovação. Veja os pedidos e decida se usa a legenda sugerida."),

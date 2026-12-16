@@ -32,7 +32,7 @@ function abrirBanco(id) {
 
 const TODAS = [
   "clientes", "marcas", "tarefas", "recorrencias", "compromissos", "membros", "campanhas",
-  "financeiro", "orcamentos", "contratos", "contasAds", "manutencoes", "aprovacoes", "propostas", "config"
+  "financeiro", "orcamentos", "contratos", "contasAds", "manutencoes", "aprovacoes", "propostas", "leads", "config"
 ];
 
 /** Dados em memória: dados.clientes = [{ id, ...campos }]. `config` reúne documentos avulsos (equipe, agenda, manual…). */

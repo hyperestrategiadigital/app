@@ -628,7 +628,7 @@ export function abaConfigurar() {
         campoTexto(hyper, "representante", "Representante legal (contrato)", "Nome e CPF de quem assina"),
         campoTexto(hyper, "cidade", "Cidade da assinatura", "Cidade/UF"),
         campoTexto(hyper, "foro", "Foro", "Cidade/UF"),
-        campoTexto(hyper, "instagram", "Instagram (rodapé da proposta)", "@hyper.estrategiadigital"),
+        campoTexto(hyper, "instagram", "Instagram (rodapé da proposta)", "@seja.hyper"),
         campoTexto(hyper, "email", "E-mail (rodapé da proposta)", "contato@..."),
         campoTexto(hyper, "whatsapp", "WhatsApp (rodapé da proposta)", "+55 (15) 9 0000-0000"),
         campoTexto(hyper, "slogan", "Frase do rodapé", "Conteúdo e estratégia digital para pequenos e grandes negócios!"),

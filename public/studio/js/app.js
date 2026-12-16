@@ -16,7 +16,7 @@ import { el, avisar, hojeISO, quandoErro } from "./ui.js";
 import { eu, pode, ehAdmin, ehCliente, AREAS, AREAS_EQUIPE } from "./permissoes.js";
 import { gerarRecorrencias } from "./recorrencias.js";
 import { abrirBusca, definirTelas, ativarAtalhoBusca } from "./busca.js";
-import { migrarTipos, migrarFormatos, alinharStatusPosts, atualizarListas } from "./migracoes.js";
+import { migrarTipos, migrarFormatos, alinharStatusPosts, atualizarListas, atualizarInstagramHyper } from "./migracoes.js";
 import * as hoje from "./views/hoje.js";
 import * as tarefas from "./views/tarefas.js";
 import * as clientes from "./views/clientes.js";
@@ -30,6 +30,8 @@ import * as relatorios from "./views/relatorios.js";
 import * as usuarios from "./views/usuarios.js";
 import * as conta from "./views/conta.js";
 import * as lixeira from "./views/lixeira.js";
+import * as leads from "./views/leads.js";
+import * as site from "./views/site.js";
 import * as portal from "./views/portal.js";
 
 // `area`: quem não tem essa área não vê a tela ("admin" = só administradores)
@@ -43,10 +45,14 @@ const ROTAS = {
   clientes: { titulo: "Clientes", icone: "◉", view: clientes },
   trafego: { titulo: "Tráfego pago", icone: "↗", view: trafego, area: "trafego", selo: "Beta" }, // ainda em desenvolvimento
   financeiro: { titulo: "Financeiro", icone: "$", view: financeiro, area: "financeiro" },
+  // Contatos do formulário da landing page; o número é de quem ainda não foi chamado
+  leads: { titulo: "Leads", icone: "✉", view: leads, area: "admin", selo: () => leads.leadsNovos().length || "", seloClasse: "menu-contador" },
   // Relatórios: resumo do período e resultados do Instagram/Facebook por cliente (os valores só para o financeiro)
   relatorios: { titulo: "Relatórios", icone: "▤", view: relatorios },
   rotinas: { titulo: "Rotinas", icone: "↻", view: rotinas, area: "admin", grupo: "admin" },
   usuarios: { titulo: "Usuários e equipe", icone: "☺", view: usuarios, area: "admin", grupo: "admin" },
+  // `fixa`: a tela se atualiza sozinha e não é refeita quando os dados mudam (a prévia do site recarregaria a cada mudança)
+  site: { titulo: "Site", icone: "⌂", view: site, area: "admin", grupo: "admin", fixa: true },
   lixeira: { titulo: "Lixeira", icone: "⌫", view: lixeira, area: "admin", grupo: "admin" },
   config: { titulo: "Ajustes", icone: "⚙", view: config, area: "admin", grupo: "admin" },
   conta: { titulo: "Minha conta", icone: "☺", view: conta, menu: false },
@@ -133,6 +139,7 @@ function renderizar() {
   montarNavMovel(nome);
   document.title = `${r.titulo} · Hyper Studio`;
   const area = $("conteudo");
+  if (r.fixa && area.querySelector(`[data-fixa="${nome}"]`)) return;
   const rolagem = area.scrollTop;
   const foco = document.activeElement?.id && area.contains(document.activeElement) ? document.activeElement : null;
   const cursor = foco?.selectionStart;
@@ -266,6 +273,7 @@ async function entrar(usuario) {
   if (ehAdmin()) {
     gerarRecorrencias().catch((e) => console.error("Recorrências:", e));
     atualizarListas().then(migrarTipos).then(migrarFormatos).then(alinharStatusPosts).then(arquivarAntigas).then(limparAntigos).then(indexarArtes).then(() => limparCriativosPublicados()).catch((e) => console.error("Ajustes de dados:", e));
+    atualizarInstagramHyper().catch((e) => console.warn("Instagram da Hyper:", e.message));
   }
 }
 
