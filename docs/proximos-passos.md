@@ -64,6 +64,8 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 
 ## Feito
 
+- 16/12/2026 (Hoje): números do Hoje levam à lista; post mostra só a etapa; lead parado há 2 dias é lembrado uma vez.
+
 - 16/12/2026 (layout): Hyper Studio compacto no computador (80%, com opção Médio e Grande em Minha conta); textos que vazavam; singular e plural certos; aviso de lead some ao ver e aparece na hora com o app aberto; Pendências mostra só o que tem algo esperando.
 
 - 16/12/2026 (check-up): janelas com texto perguntam antes de fechar; post em abas (Post, Texto, Tarefa); mudar o nome em Minha conta leva junto tarefas, compromissos e rotinas; mensalidades do mês criadas ao abrir o app; Hoje curto, alvos e letras maiores no celular; portal com legenda editável na revisão (regra nova de `respostaCliente`: colar no console); landing com clientes, depoimentos e quem faz, puxados do Studio.

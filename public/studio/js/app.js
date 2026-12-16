@@ -46,7 +46,7 @@ const ROTAS = {
   trafego: { titulo: "Tráfego pago", icone: "↗", view: trafego, area: "trafego", selo: "Beta" }, // ainda em desenvolvimento
   financeiro: { titulo: "Financeiro", icone: "$", view: financeiro, area: "financeiro" },
   // Contatos do formulário da landing page; o número é de quem ainda não foi chamado
-  leads: { titulo: "Leads", icone: "✉", view: leads, area: "admin", selo: () => leads.leadsNovos().length || "", seloClasse: "menu-contador" },
+  leads: { titulo: "Leads", icone: "✉", view: leads, area: "admin", selo: () => leads.contarLeads() || "", seloClasse: "menu-contador" },
   // Relatórios: resumo do período e resultados do Instagram/Facebook por cliente (os valores só para o financeiro)
   relatorios: { titulo: "Relatórios", icone: "▤", view: relatorios },
   rotinas: { titulo: "Rotinas", icone: "↻", view: rotinas, area: "admin", grupo: "admin" },

@@ -658,7 +658,8 @@ export function cartaoTarefa(t, { mostrarCliente = true } = {}) {
         ehConteudo(t) ? el("span", { class: "etiqueta formato" }, `${t.formato || "Post"}${t.dataPublicacao ? " · " + fmtData(t.dataPublicacao, true) : ""}`) : t.tipo ? el("span", { class: "etiqueta" }, t.tipo) : null,
         ehConteudo(t) && t.statusConteudo ? el("span", { class: `etiqueta st-${t.statusConteudo}` }, rotuloStatusConteudo(t.statusConteudo)) : null,
         t.campanhaId && porId("campanhas", t.campanhaId) ? el("span", { class: "etiqueta campanha", title: "Campanha" }, `◆ ${porId("campanhas", t.campanhaId).nome}`) : null,
-        t.status === "andamento" ? el("span", { class: "etiqueta andamento" }, "Em andamento") : null,
+        // No post, a etapa (Em produção, Em aprovação...) já diz em que pé está
+        t.status === "andamento" && !(ehConteudo(t) && t.statusConteudo) ? el("span", { class: "etiqueta andamento" }, "Em andamento") : null,
         total ? el("span", { class: "progresso-mini" }, `☑ ${feitos}/${total}`) : null,
         t.semanaInicio ? progressoProducao(t) : null,
         t.semanaInicio && t.status !== "concluido" && postsAtrasando(t, hojeISO()).length
