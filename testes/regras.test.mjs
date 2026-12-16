@@ -326,7 +326,12 @@ test("cliente: aprova ou pede ajuste só em post em aprovação e sugere posts c
   await assertFails(updateDoc(doc(db, `${E}/tarefas/pc1`), { statusConteudo: "publicado", status: "concluido" }));
   await assertSucceeds(updateDoc(doc(db, `${E}/tarefas/pc1`), aprovar));
   await assertFails(updateDoc(doc(db, `${E}/tarefas/pc3`), aprovar)); // não estava em aprovação
-  await assertSucceeds(updateDoc(doc(db, `${E}/tarefas/pc2`), { statusConteudo: "producao", status: "andamento", aprovacaoCliente: { decisao: "ajuste", comentario: "Trocar a foto" }, atualizadoEm: 1 }));
+  // A resposta com a legenda editada vai como sugestão; a copy do post o cliente não muda
+  const revisao = { statusConteudo: "aprovado", status: "andamento", respostaCliente: { status: "aprovado", comentario: "", copyNova: "Minha legenda", nome: "cli", em: 1 } };
+  await assertFails(updateDoc(doc(db, `${E}/tarefas/pc2`), { ...revisao, copy: "Minha legenda" }));
+  await assertFails(updateDoc(doc(db, `${E}/tarefas/pc2`), { ...revisao, respostaCliente: { ...revisao.respostaCliente, outro: 1 } }));
+  await assertFails(updateDoc(doc(db, `${E}/tarefas/pc2`), { ...revisao, respostaCliente: { ...revisao.respostaCliente, copyNova: "x".repeat(5001) } }));
+  await assertSucceeds(updateDoc(doc(db, `${E}/tarefas/pc2`), { statusConteudo: "producao", status: "andamento", aprovacaoCliente: { decisao: "ajuste", comentario: "Trocar a foto" }, respostaCliente: { status: "ajuste", comentario: "Trocar a foto", copyNova: "Outra", nome: "cli", em: 1 }, atualizadoEm: 1 }));
   await assertSucceeds(setDoc(doc(db, `${E}/tarefas/pc1/atividade/x1`), { tipo: "comentario", texto: "Ajuste", uid: "cli", nome: "cli", em: 1, mencoes: [] }));
   const ideia = { tipo: "Conteúdo", clienteId: "c1", marcaId: "m1", titulo: "Ideia", dataPublicacao: "", prazo: "", formato: "Reels", rede: "Instagram", copy: "", notas: "", statusConteudo: "ideia", status: "a_fazer", responsavel: "", sugeridoPeloCliente: "cli", criadoEm: 1 };
   await assertSucceeds(setDoc(doc(db, `${E}/tarefas/novo1`), ideia));
@@ -389,4 +394,51 @@ test("proposta por link: quem tem o link lê e responde uma vez; só administrad
   await assertSucceeds(setDoc(doc(como("admin"), v), { ...base, expiraEm: Date.now() - 1000 }));
   await assertFails(ler(null, v));
   await assertFails(updateDoc(doc(como(null), v), { resposta: r }));
+});
+
+test("site: visitante lê só o publicado e as imagens; rascunho, histórico e gravação são do administrador", async () => {
+  await amb.withSecurityRulesDisabled(async (ctx) => {
+    for (const id of ["publicado", "rascunho", "historico", "imagens", "img-abc"]) await setDoc(doc(ctx.firestore(), `${E}/site/${id}`), { conteudo: "{}" });
+  });
+  const visitante = amb.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(visitante, `${E}/site/publicado`)));
+  await assertSucceeds(getDoc(doc(visitante, `${E}/site/img-abc`)));
+  for (const id of ["rascunho", "historico", "imagens"]) await assertFails(getDoc(doc(visitante, `${E}/site/${id}`)));
+  await assertFails(getDocs(collection(visitante, `${E}/site`)));
+  await assertFails(setDoc(doc(visitante, `${E}/site/publicado`), { conteudo: "x" }));
+  for (const uid of ["conteudo", "cli", "pendente"]) {
+    const db = amb.authenticatedContext(uid, { email: `${uid}@x.com` }).firestore();
+    await assertFails(getDoc(doc(db, `${E}/site/rascunho`)));
+    await assertFails(setDoc(doc(db, `${E}/site/publicado`), { conteudo: "x" }));
+  }
+  for (const uid of ["dono", "admin"]) {
+    const db = amb.authenticatedContext(uid, { email: `${uid}@x.com` }).firestore();
+    await assertSucceeds(getDoc(doc(db, `${E}/site/rascunho`)));
+    await assertSucceeds(setDoc(doc(db, `${E}/site/publicado`), { conteudo: "x" }));
+    await assertSucceeds(deleteDoc(doc(db, `${E}/site/img-abc`)));
+  }
+});
+
+test("leads: o visitante só cria a ficha certa, numa vaga do minuto; ler e mexer é do administrador", async () => {
+  const ficha = (extra = {}) => ({ nome: "Pessoa Exemplo", whatsapp: "(11) 90000-0000", interesse: "Landing page", mensagem: "", origem: "direto", campanha: "", aparelho: "celular", status: "novo", avisado: false, criadoEm: Date.now(), ...extra });
+  const minuto = Math.floor(Date.now() / 60000);
+  const visitante = amb.unauthenticatedContext().firestore();
+  const lead = (id) => doc(visitante, `${E}/leads/${id}`);
+  await assertSucceeds(setDoc(lead(`${minuto}-1`), ficha()));
+  await assertFails(setDoc(lead(`${minuto}-1`), ficha({ nome: "Por cima" })));
+  await assertFails(getDoc(lead(`${minuto}-1`)));
+  await assertFails(getDocs(collection(visitante, `${E}/leads`)));
+  await assertFails(deleteDoc(lead(`${minuto}-1`)));
+  await assertFails(setDoc(lead("qualquer"), ficha()));
+  await assertFails(setDoc(lead(`${minuto - 60}-2`), ficha()));
+  await assertFails(setDoc(lead(`${minuto}-10`), ficha()));
+  for (const ruim of [{ status: "cliente" }, { avisado: true }, { nome: "x".repeat(81) }, { mensagem: "x".repeat(1001) }, { outro: "campo" }, { criadoEm: 1 }, { whatsapp: 11900000000 }])
+    await assertFails(setDoc(lead(`${minuto}-3`), ficha(ruim)));
+  await assertFails(setDoc(doc(visitante, `espacos/outro/leads/${minuto}-4`), ficha()));
+  for (const uid of ["conteudo", "financeiro", "cli", "pendente"]) await assertFails(getDoc(doc(amb.authenticatedContext(uid, { email: `${uid}@x.com` }).firestore(), `${E}/leads/${minuto}-1`)));
+  const admin = amb.authenticatedContext("admin", { email: "admin@x.com" }).firestore();
+  await assertSucceeds(getDocs(collection(admin, `${E}/leads`)));
+  await assertSucceeds(updateDoc(doc(admin, `${E}/leads/${minuto}-1`), { status: "conversa" }));
+  await assertSucceeds(setDoc(doc(admin, `${E}/leads/manual`), { nome: "Indicação", status: "novo", manual: true }));
+  await assertSucceeds(deleteDoc(doc(admin, `${E}/leads/${minuto}-1`)));
 });

@@ -1,10 +1,10 @@
 # Identidade visual Hyper
 
-Guia para tudo que for construído neste repositório. Os arquivos originais da marca estão em `docs/marca/` (1 a 43). Os tokens prontos para o código estão no topo de `public/css/style.css`.
+Guia para tudo que for construído neste repositório. Os arquivos originais da marca estão em `docs/marca/` (1 a 43). Os tokens prontos para o código estão no topo de `public/studio/css/style.css`.
 
 ## Logo
 
-| Arquivo (`public/img/`) | Quando usar |
+| Arquivo (`public/studio/img/`) | Quando usar |
 |---|---|
 | `logo-branco.png` | Wordmark "hyper" sobre fundo roxo, petróleo, cinza ou preto |
 | `logo-roxo.png` | Wordmark sobre fundo branco ou claro |
@@ -16,7 +16,7 @@ Todos têm fundo transparente. Variações oficiais em outras cores (petróleo, 
 Regras:
 - Não distorcer, girar, recolorir fora da paleta nem aplicar sombra ou contorno no logo.
 - Manter uma área de respiro em volta do logo de pelo menos a altura da letra "e".
-- A assinatura "ESTRATÉGIA DIGITAL" acompanha o logo em contextos institucionais: caixa alta, peso fino, espaçamento largo. A Hyper não é só tráfego pago: não use mais a assinatura antiga "TRÁFEGO PAGO".
+- A assinatura "MARKETING DIGITAL" acompanha o logo em contextos institucionais: caixa alta, peso fino, espaçamento largo. A Hyper não é só tráfego pago: não use mais as assinaturas antigas "ESTRATÉGIA DIGITAL" e "TRÁFEGO PAGO".
 - Logo branco sobre amarelo não funciona. Sobre amarelo, use o preto (`docs/marca/28` a `30`).
 
 ## Cores
@@ -50,7 +50,7 @@ Combinações de contraste:
 O wordmark usa uma letra própria, condensada, pesada e inclinada. A assinatura usa uma sans geométrica fina. No site usamos fontes do Google Fonts que seguem esse espírito:
 
 - **Títulos:** Barlow Condensed, peso 800, itálico (`--fonte-titulo`).
-- **Texto:** Montserrat 300/400/600/700 (`--fonte-texto`). Use o peso 300 em caixa alta com espaçamento largo para assinaturas no estilo "ESTRATÉGIA DIGITAL".
+- **Texto:** Montserrat 300/400/600/700 (`--fonte-texto`). Use o peso 300 em caixa alta com espaçamento largo para assinaturas no estilo "MARKETING DIGITAL".
 
 Essas fontes são uma aproximação escolhida para o site, não as fontes oficiais da marca. Se a Hyper tiver as fontes oficiais, troque as variáveis.
 

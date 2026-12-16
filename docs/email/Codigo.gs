@@ -3,6 +3,7 @@
  *  - e-mails: convites, acesso liberado, pedidos de acesso, menções em comentários;
  *  - resumo diário às 8h para cada pessoa da equipe;
  *  - lembrete às 8h para o cliente (usuário do tipo cliente) quando há post esperando a aprovação dele há 2 dias ou mais;
+ *  - aviso aos administradores quando chega lead novo pelo formulário do site (em até 5 minutos);
  *  - backup semanal compacto (.json.gz, sem imagens) numa pasta do Drive da Hyper, guardando só os 8 mais recentes;
  *  - Google Agenda: assim que um compromisso é salvo no app (e a cada 5 minutos, por garantia) cria, ATUALIZA o mesmo
  *    evento ou tira, numa agenda da conta da Hyper ("Hyper · Compromissos"), com convite e aviso de mudança para o
@@ -25,13 +26,13 @@
  * membros cadastrados, com limite por hora.
  */
 const P = PropertiesService.getScriptProperties();
-const NOME = 'Hyper Estratégia Digital';
+const NOME = 'Hyper Marketing Digital';
 const FUSO = 'America/Sao_Paulo';
 const LIMITE_AVISOS_POR_HORA = 30;
 const BACKUPS_GUARDADOS = 8;
 const PASTA_BACKUP = 'Backups do app Hyper';
 const COLECOES_BACKUP = ['clientes', 'marcas', 'campanhas', 'contratos', 'tarefas', 'tarefasArquivo', 'compromissos', 'recorrencias', 'membros',
-  'financeiro', 'orcamentos', 'contasAds', 'manutencoes', 'config', 'convites', 'aprovacoes'];
+  'financeiro', 'orcamentos', 'contasAds', 'manutencoes', 'config', 'convites', 'aprovacoes', 'leads'];
 
 function doPost(e) {
   try {
@@ -206,7 +207,28 @@ function agendaHyper() {
   return cal;
 }
 
+/**
+ * Leads novos do formulário do site: um e-mail para os administradores com todos os que ainda não foram avisados.
+ * Roda junto com a agenda, a cada 5 minutos (assim não precisa de outro gatilho).
+ */
+function avisarLeads() {
+  const admins = lista('ADMINS');
+  if (!admins.length) return 0;
+  const r = chamarFirestore(`${base()}:runQuery`, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ structuredQuery: {
+    from: [{ collectionId: 'leads' }], where: { fieldFilter: { field: { fieldPath: 'avisado' }, op: 'EQUAL', value: { booleanValue: false } } }, limit: 20 } }) });
+  const novos = r.filter((x) => x.document).map((x) => Object.assign({ id: x.document.name.split('/').pop() }, decodificar(x.document.fields || {})));
+  if (!novos.length) return 0;
+  const link = P.getProperty('LINK_APP') || '';
+  const corpo = novos.map((l) => `<p style="border-left:4px solid #FFC130;padding-left:12px"><b>${esc(texto(l.nome, 80))}</b> · ${esc(texto(l.whatsapp, 20))}<br>Interesse: ${esc(texto(l.interesse, 120))}${l.mensagem ? `<br>${esc(texto(l.mensagem, 1000)).replace(/\n/g, '<br>')}` : ''}</p>`).join('');
+  // Marca antes de enviar: se o e-mail falhar, o lead continua em Leads e em Pendências, sem repetir aviso
+  novos.forEach((l) => gravarDocumento('leads/' + l.id, { avisado: true }));
+  MailApp.sendEmail({ to: admins.join(','), name: NOME, subject: novos.length === 1 ? `Lead novo: ${texto(novos[0].nome, 80)}` : `${novos.length} leads novos pelo site`,
+    htmlBody: modelo('Lead novo pelo site', corpo, link ? link + '#/leads' : '', 'Abrir os leads') });
+  return novos.length;
+}
+
 function sincronizarAgenda() {
+  try { avisarLeads(); } catch (e) { console.warn('Leads: ' + e.message); }
   const trava = LockService.getScriptLock();
   if (!trava.tryLock(20000)) return { ocupado: true };
   try {
@@ -397,7 +419,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function modelo(titulo, corpo, link, rotulo) {
   return `<div style="font-family:Montserrat,Arial,sans-serif;max-width:560px;margin:auto;color:#1A1A1A">
     <div style="background:#4E2CA3;color:#fff;padding:18px 24px;border-radius:12px 12px 0 0">
-      <div style="font-size:12px;letter-spacing:2px;opacity:.8">HYPER ESTRATÉGIA DIGITAL</div>
+      <div style="font-size:12px;letter-spacing:2px;opacity:.8">HYPER MARKETING DIGITAL</div>
       <div style="font-size:21px;font-weight:bold;font-style:italic">${esc(titulo)}</div></div>
     <div style="border:1px solid #C9D5E3;border-top:0;padding:24px;border-radius:0 0 12px 12px;line-height:1.5">${corpo}
     ${link ? `<p style="margin-top:24px"><a href="${esc(link)}" style="background:#FFC130;color:#000;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(rotulo)}</a></p>` : ''}</div></div>`;

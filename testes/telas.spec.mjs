@@ -2,6 +2,8 @@
 //   npm run test:telas
 import { test, expect } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const MOCKS = { "firebase-app.js": "firebase-app.js", "firebase-auth.js": "firebase-auth.js", "firebase-firestore.js": "firebase-firestore.js", "firebase-firestore-lite.js": "firebase-firestore.js" };
 const pasta = fileURLToPath(new URL("./mocks/", import.meta.url));
@@ -36,6 +38,9 @@ async function abrir(page, { usuario, membros, semMenu = false, extra = null } =
   return abrirDepois(page, { membros, semMenu, erros, extra });
 }
 
+/** Janela do post: troca de aba (Post, Texto ou Tarefa). */
+const abaPost = (page, nome) => page.locator(".modal").last().locator(".abas-form").getByRole("tab", { name: nome }).click();
+
 async function rotearMocks(page) {
   await page.route("**/*", (route) => {
     const nome = route.request().url().split("/").pop();
@@ -50,7 +55,7 @@ async function abrirDepois(page, { membros, semMenu, erros, extra = null }) {
   // extra: coleções a mais ou a juntar (ex.: { tarefas: {...} })
   for (const [col, docs] of Object.entries(extra || {})) banco[`${E}/${col}`] = { ...(banco[`${E}/${col}`] || {}), ...docs };
   await page.addInitScript((b) => { if (!localStorage.getItem("fake-fs-store")) localStorage.setItem("fake-fs-store", JSON.stringify(b)); }, banco);
-  await page.goto("/");
+  await page.goto("/studio/");
   if (semMenu) await page.waitForTimeout(500);
   else await expect(page.locator("#menu")).toContainText("Hoje");
   return erros;
@@ -58,15 +63,15 @@ async function abrirDepois(page, { membros, semMenu, erros, extra = null }) {
 
 test("todas as telas abrem sem erro e o menu agrupa a administração", async ({ page }) => {
   const erros = await abrir(page);
-  for (const rota of ["hoje", "tarefas", "calendario", "clientes", "trafego", "financeiro", "rotinas", "relatorios", "usuarios", "config"]) {
-    await page.goto(`/#/${rota}`);
+  for (const rota of ["hoje", "tarefas", "calendario", "clientes", "trafego", "financeiro", "rotinas", "relatorios", "usuarios", "leads", "site", "config"]) {
+    await page.goto(`/studio/#/${rota}`);
     await expect(page.locator("#conteudo h1").first()).toBeVisible();
   }
   await expect(page.locator(".menu-grupo summary")).toHaveText(/Administração/);
-  await expect(page.locator("#menu > a")).toHaveCount(6); // Tarefas e Calendário são um item só; Relatórios no menu principal
+  await expect(page.locator("#menu > a")).toHaveCount(7); // Tarefas e Calendário são um item só; Relatórios no menu principal
   await expect(page.locator("#menu > a", { hasText: "Tráfego pago" }).locator(".menu-selo")).toHaveText("Beta");
   await expect(page.locator("#menu")).not.toContainText("Studio");
-  for (const rota of ["lixeira"]) { await page.goto(`/#/${rota}`); await expect(page.locator("#conteudo h1").first()).toBeVisible(); }
+  for (const rota of ["lixeira"]) { await page.goto(`/studio/#/${rota}`); await expect(page.locator("#conteudo h1").first()).toBeVisible(); }
   expect(erros).toEqual([]);
 });
 
@@ -90,7 +95,7 @@ test("busca rápida com Ctrl+K", async ({ page }) => {
 
 test("ficha do cliente: cadastro na aba Marca, contrato na janela; marcas com identidade própria", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/clientes/grupo");
+  await page.goto("/studio/#/clientes/grupo");
   await expect(page.locator(".ficha-topo").getByRole("button", { name: /^Editar/ })).toHaveCount(0);
   await page.getByRole("tab", { name: "Marca" }).click();
   await page.fill("#cadastro-segmento", "Varejo de teste");
@@ -118,7 +123,7 @@ test("ficha do cliente: cadastro na aba Marca, contrato na janela; marcas com id
 
 test("juntar clientes como marcas", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/clientes/grupo");
+  await page.goto("/studio/#/clientes/grupo");
   await page.getByRole("tab", { name: "Marca" }).click();
   await page.getByRole("button", { name: /Juntar outros clientes/ }).click();
   await page.check(".modal input[value=loja]");
@@ -131,8 +136,8 @@ test("juntar clientes como marcas", async ({ page }) => {
 
 test("post com marca, status único, planejar no calendário e sem geração de imagem", async ({ page }) => {
   await abrir(page);
-  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.salvarComId("marcas", "mx", { nome: "Marca X", clienteId: "grupo", ativo: true, paleta: ["#B4415A"] }); });
-  await page.goto("/#/calendario/grupo");
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.salvarComId("marcas", "mx", { nome: "Marca X", clienteId: "grupo", ativo: true, paleta: ["#B4415A"] }); });
+  await page.goto("/studio/#/calendario/grupo");
   await page.getByRole("button", { name: /\+ Novo/ }).click();
   await page.getByRole("menuitem", { name: /Post/ }).click();
   await page.fill("#f-titulo", "Post da marca X");
@@ -144,7 +149,7 @@ test("post com marca, status único, planejar no calendário e sem geração de 
   const post = await page.evaluate(() => Object.entries(window.__store["espacos/hyper/tarefas"]).find(([, t]) => t.titulo === "Post da marca X"));
   expect(post[1]).toMatchObject({ marcaId: "mx", statusConteudo: "aprovacao", status: "andamento" });
 
-  const prompt = await page.evaluate(async (id) => { const ia = await import("/js/ia.js"); const db = await import("/js/db.js"); const t = db.porId("tarefas", id); return ia.montarPedido("copy", { clienteId: t.clienteId, marcaId: t.marcaId, post: t }); }, post[0]);
+  const prompt = await page.evaluate(async (id) => { const ia = await import("/studio/js/ia.js"); const db = await import("/studio/js/db.js"); const t = db.porId("tarefas", id); return ia.montarPedido("copy", { clienteId: t.clienteId, marcaId: t.marcaId, post: t }); }, post[0]);
   expect(prompt).toContain("Nome: Marca X (do grupo Grupo Exemplo)");
 
   await page.getByRole("button", { name: /Ações do mês/ }).click();
@@ -153,12 +158,12 @@ test("post com marca, status único, planejar no calendário e sem geração de 
   await expect(page.locator("#conteudo h1")).toContainText("Planejamento");
 
   // O Criar (imagem + Canva) e o Studio saíram: os endereços antigos só levam ao calendário
-  for (const antigo of [`/#/criar/${post[0]}`, "/#/studio"]) {
+  for (const antigo of [`/studio/#/criar/${post[0]}`, "/studio/#/studio"]) {
     await page.goto(antigo);
     await expect(page).toHaveURL(/#\/calendario/);
   }
   await expect(page.locator(".criar-modal")).toHaveCount(0);
-  await page.evaluate(async (id) => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", id)); }, post[0]);
+  await page.evaluate(async (id) => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", id)); }, post[0]);
   await expect(page.locator(".modal").last()).toContainText("Anexar criativo final");
   await expect(page.locator(".modal").last()).not.toContainText("Criar arte");
 });
@@ -167,13 +172,13 @@ test("cobrança: concluir marca a mensalidade como paga e o desfazer volta", asy
   await abrir(page);
   const id = `rec-r1-${MES}-10`;
   await page.evaluate(async ({ id, mes }) => {
-    const r = await import("/js/recorrencias.js");
-    const db = await import("/js/db.js");
+    const r = await import("/studio/js/recorrencias.js");
+    const db = await import("/studio/js/db.js");
     await r.garantirMensalidade("grupo", mes);
     await db.salvarComId("tarefas", id, { titulo: "Cobrar", tipo: "Financeiro / Comercial", clienteId: "grupo", prazo: `${mes}-10`, status: "a_fazer", rotina: "cobranca", lancamentoId: `mens-grupo-${mes}`, checklist: [] });
   }, { id, mes: MES });
-  await page.goto("/#/tarefas");
-  await page.evaluate(async (id) => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); await c.alternarConcluida(db.porId("tarefas", id)); }, id);
+  await page.goto("/studio/#/tarefas");
+  await page.evaluate(async (id) => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); await c.alternarConcluida(db.porId("tarefas", id)); }, id);
   await expect.poll(() => page.evaluate((mes) => window.__store["espacos/hyper/financeiro"][`mens-grupo-${mes}`].status, MES)).toBe("pago");
   await page.locator(".aviso .desfazer").click();
   await expect.poll(() => page.evaluate((mes) => window.__store["espacos/hyper/financeiro"][`mens-grupo-${mes}`].status, MES)).toBe("pendente");
@@ -187,7 +192,7 @@ test("usuário básico não vê valores nem a administração", async ({ page })
   });
   await expect(page.locator("#menu")).not.toContainText("Administração");
   await expect(page.locator("#menu")).not.toContainText("Financeiro");
-  await page.goto("/#/clientes");
+  await page.goto("/studio/#/clientes");
   await expect(page.locator("#conteudo h1")).toHaveText("Clientes");
   await expect(page.locator("#conteudo")).not.toContainText("R$");
   expect(erros).toEqual([]);
@@ -211,7 +216,7 @@ test("menu do usuário: Minha conta com nome, acesso e conexões", async ({ page
 test("administrador adiciona usuário por e-mail e ele entra já liberado, só com os clientes escolhidos", async ({ browser }) => {
   const admin = await browser.newPage();
   await abrir(admin, { membros: { hyper: { nome: "Hyper", email: "hyperestrategiadigital@gmail.com", papel: "admin", permissoes: ["conteudo", "trafego", "financeiro"], status: "ativo" } } });
-  await admin.goto("/#/usuarios");
+  await admin.goto("/studio/#/usuarios");
   await admin.getByRole("button", { name: "+ Adicionar usuário" }).click();
   await admin.fill("#f-nome", "Luísa");
   await admin.fill("#f-email", "Luisa@Exemplo.com");
@@ -232,10 +237,10 @@ test("administrador adiciona usuário por e-mail e ele entra já liberado, só c
   const s = await luisa.evaluate(() => window.__store);
   expect(s["espacos/hyper/membros"].luisa).toMatchObject({ status: "ativo", acessoClientes: "alguns", clientes: ["loja"] });
   expect(s["espacos/hyper/convites"]["luisa@exemplo.com"]).toBeUndefined();
-  await luisa.goto("/#/clientes");
+  await luisa.goto("/studio/#/clientes");
   await expect(luisa.locator("#conteudo")).toContainText("Loja Exemplo");
   await expect(luisa.locator("#conteudo")).not.toContainText("Grupo Exemplo");
-  await luisa.goto("/#/tarefas");
+  await luisa.goto("/studio/#/tarefas");
   await expect(luisa.locator("#conteudo")).not.toContainText("Revisar campanhas");
   await ctx.close();
 });
@@ -257,7 +262,7 @@ test("primeiro acesso sem convite: pede acesso e o administrador libera", async 
   const admin = await ctx2.newPage();
   await admin.addInitScript((b) => localStorage.setItem("fake-fs-store", b), banco);
   await abrir(admin);
-  await admin.goto("/#/usuarios");
+  await admin.goto("/studio/#/usuarios");
   const cartao = admin.locator(".cartao-membro", { hasText: "Matheus" });
   await expect(cartao).toContainText("Aguardando liberação");
   await cartao.locator(".tipo-acesso label", { hasText: "Administrador" }).locator("input").check();
@@ -272,7 +277,7 @@ test("Hoje pessoal, primeiros passos e carga da equipe", async ({ page }) => {
   await page.getByRole("tab", { name: "Equipe" }).click();
   await expect(page.locator("#conteudo")).toContainText("Revisar campanhas");
   await expect(page.locator(".primeiros-passos")).toContainText("Primeiros passos");
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.getByRole("tab", { name: "☺ Equipe" }).click();
   await expect(page.locator(".tabela-carga")).toBeVisible();
   expect(erros).toEqual([]);
@@ -280,9 +285,9 @@ test("Hoje pessoal, primeiros passos e carga da equipe", async ({ page }) => {
 
 test("excluir vai para a lixeira e o administrador restaura", async ({ page }) => {
   await abrir(page);
-  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.excluir("tarefas", "t1"); });
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.excluir("tarefas", "t1"); });
   await expect.poll(() => page.evaluate(() => Object.entries(window.__store["espacos/hyper/lixeira"] || {}).find(([k]) => k.startsWith("tarefas__t1__"))?.[1]?.titulo)).toBe("Revisar campanhas");
-  await page.goto("/#/lixeira");
+  await page.goto("/studio/#/lixeira");
   await page.locator(".linha-tabela", { hasText: "Revisar campanhas" }).getByRole("button", { name: "Restaurar" }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].t1?.titulo)).toBe("Revisar campanhas");
 });
@@ -291,7 +296,7 @@ test("comentário com @menção e histórico na tarefa", async ({ page }) => {
   await abrir(page, { membros: {
     hyper: { nome: "Hyper", email: "hyper@x.com", papel: "admin", permissoes: [], status: "ativo" },
     bia: { nome: "Bia Souza", email: "bia@x.com", papel: "basico", permissoes: [], status: "ativo" } } });
-  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "t1")); });
+  await page.evaluate(async () => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", "t1")); });
   await page.locator(".secao-atividade textarea").fill("Pode revisar, @Bia?");
   await page.getByRole("button", { name: "Comentar" }).click();
   await expect(page.locator(".comentario")).toContainText("Pode revisar, @Bia?");
@@ -304,8 +309,8 @@ test("comentário com @menção e histórico na tarefa", async ({ page }) => {
 
 test("aprovação do cliente por link: o cliente aprova e o post muda de etapa", async ({ page, context }) => {
   await abrir(page);
-  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.salvarComId("tarefas", "p2", { titulo: "Post para aprovar", tipo: "Conteúdo", clienteId: "grupo", formato: "Vídeo", rede: "Instagram", dataPublicacao: new Date().toISOString().slice(0, 10), statusConteudo: "producao", status: "andamento", checklist: [] }); });
-  await page.evaluate(async () => { const a = await import("/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.salvarComId("tarefas", "p2", { titulo: "Post para aprovar", tipo: "Conteúdo", clienteId: "grupo", formato: "Vídeo", rede: "Instagram", dataPublicacao: new Date().toISOString().slice(0, 10), statusConteudo: "producao", status: "andamento", checklist: [] }); });
+  await page.evaluate(async () => { const a = await import("/studio/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
   const link = await page.locator(".modal input[readonly]").inputValue();
   expect(link).toMatch(/aprovar\.html\?t=[a-f0-9]{32}$/);
   const cliente = await context.newPage();
@@ -323,11 +328,11 @@ test("aprovação por link: o cliente edita a legenda ou pede revisão; a equipe
   await abrir(page);
   const hoje = new Date().toISOString().slice(0, 10);
   await page.evaluate(async (hoje) => {
-    const db = await import("/js/db.js");
+    const db = await import("/studio/js/db.js");
     await db.salvarComId("tarefas", "pe", { titulo: "Post para editar", tipo: "Conteúdo", clienteId: "grupo", formato: "Estático", rede: "Instagram", dataPublicacao: hoje, statusConteudo: "producao", status: "andamento", copy: "Legenda da equipe", checklist: [] });
     await db.salvarComId("tarefas", "pr", { titulo: "Post para revisar", tipo: "Conteúdo", clienteId: "grupo", formato: "Estático", rede: "Instagram", dataPublicacao: hoje, statusConteudo: "producao", status: "andamento", copy: "Outra legenda", checklist: [] });
   }, hoje);
-  await page.evaluate(async () => { const a = await import("/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
+  await page.evaluate(async () => { const a = await import("/studio/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
   const link = await page.locator(".modal input[readonly]").inputValue();
   // Sem imagem no post: a página nem busca (só quem tem temArte)
   expect(await page.evaluate((t) => window.__store["espacos/hyper/aprovacoes"][t].posts.every((p) => p.temArte === false), link.split("t=")[1])).toBe(true);
@@ -357,7 +362,7 @@ test("aprovação por link: o cliente edita a legenda ou pede revisão; a equipe
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pr.ajusteCliente)).toBe("Trocar a foto por uma da fachada");
   expect(await page.evaluate(() => window.__store["espacos/hyper/tarefas"].pe.copy)).toBe("Legenda da equipe");
   // Quadro "Pendências" no Hoje e número no menu
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await expect(page.locator("#menu > a", { hasText: "Hoje" }).locator(".menu-contador")).toHaveText("2");
   const quadro = page.locator(".numero-pendencias");
   await expect(quadro.locator("strong")).toHaveText("2");
@@ -379,7 +384,7 @@ test("aprovação por link: o cliente edita a legenda ou pede revisão; a equipe
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pr.respostaCliente?.status)).toBe("ajuste");
   await page.keyboard.press("Escape");
   // No post: a resposta aparece no topo, com o botão para dar como vista
-  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "pr")); });
+  await page.evaluate(async () => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", "pr")); });
   await expect(page.locator(".modal .resposta-cliente")).toContainText("Pediu revisão");
   await page.locator(".modal .resposta-cliente").getByRole("button", { name: "Ok, visto" }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pr.respostaCliente ?? null)).toBe(null);
@@ -389,14 +394,14 @@ test("aprovação por link: o cliente edita a legenda ou pede revisão; a equipe
 
 test("resultados sem a Meta ligada mostram o caminho (em Relatórios, com o cliente)", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/relatorios/grupo");
+  await page.goto("/studio/#/relatorios/grupo");
   await expect(page.locator(".resultados-cliente")).toContainText("ainda não foram ligados");
 });
 
 test("juntar cliente solto numa marca de mesmo nome não duplica a marca", async ({ page }) => {
   await abrir(page);
-  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.salvarComId("marcas", "m-loja-ja", { clienteId: "grupo", nome: "Loja Exemplo", ativo: true, paleta: [] }); });
-  await page.goto("/#/clientes/grupo");
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.salvarComId("marcas", "m-loja-ja", { clienteId: "grupo", nome: "Loja Exemplo", ativo: true, paleta: [] }); });
+  await page.goto("/studio/#/clientes/grupo");
   await page.getByRole("button", { name: /Juntar outros clientes/ }).click();
   await page.check(".modal input[value=loja]");
   await page.locator(".modal").getByRole("button", { name: "Juntar" }).click();
@@ -411,7 +416,7 @@ test("tarefas e calendário são uma tela só: tarefas aparecem no calendário e
   await page.setViewportSize({ width: 1300, height: 900 });
   const erros = await abrir(page);
   await expect(page.locator("#menu > a", { hasText: "Tarefas" })).toHaveCount(1);
-  await page.goto("/#/calendario");
+  await page.goto("/studio/#/calendario");
   await expect(page.getByRole("tab", { name: "▦ Calendário" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".chip-tarefa", { hasText: "Revisar campanhas" })).toBeVisible();
   await page.getByRole("tab", { name: "☰ Lista" }).click();
@@ -425,7 +430,7 @@ test("tarefas e calendário são uma tela só: tarefas aparecem no calendário e
 
 test("separar uma marca do grupo devolve o cliente com os posts dele", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/clientes/grupo");
+  await page.goto("/studio/#/clientes/grupo");
   await page.getByRole("tab", { name: "Marca" }).click();
   await page.getByRole("button", { name: /Juntar outros clientes/ }).click();
   await page.check(".modal input[value=loja]");
@@ -448,7 +453,7 @@ test("passar tarefas para uma pessoa e responsável padrão sem a conta da Hyper
     hyper: { nome: "Hyper Estratégia Digital", email: "hyper@exemplo.com", papel: "admin", status: "ativo" },
     ana: { nome: "Ana", email: "ana@exemplo.com", papel: "basico", status: "ativo", permissoes: ["conteudo"] }
   } });
-  await page.goto("/#/usuarios");
+  await page.goto("/studio/#/usuarios");
   await page.selectOption("#passar-de", "*");
   await expect(page.locator("#passar-para option")).toHaveText(["Ana"]);
   await page.getByRole("button", { name: "Passar tarefas" }).click();
@@ -459,7 +464,7 @@ test("passar tarefas para uma pessoa e responsável padrão sem a conta da Hyper
 
 test("financeiro: mensalidade do mês entra sozinha e a aba Contratos mostra quanto cada cliente paga", async ({ page }) => {
   const erros = await abrir(page);
-  await page.goto("/#/financeiro");
+  await page.goto("/studio/#/financeiro");
   await expect.poll(() => page.evaluate((m) => window.__store["espacos/hyper/financeiro"]?.[`mens-grupo-${m}`]?.valor, MES)).toBe(2000);
   await page.getByRole("tab", { name: "Contratos" }).click();
   await expect(page.locator("#conteudo")).toContainText("Grupo Exemplo");
@@ -471,7 +476,7 @@ test("financeiro: mensalidade do mês entra sozinha e a aba Contratos mostra qua
 test("valores por extenso e dia útil", async ({ page }) => {
   await abrir(page);
   const r = await page.evaluate(async () => {
-    const c = await import("/js/comercial.js");
+    const c = await import("/studio/js/comercial.js");
     return [c.valorExtenso(800), c.valorExtenso(1221), c.valorExtenso(2310), c.valorExtenso(1200), c.valorExtenso(100), c.valorExtenso(1234.5), c.valorExtenso(1000000), c.valorExtenso(439.5), c.diaUtil("2026-12", 5)];
   });
   expect(r).toEqual(["oitocentos reais", "mil duzentos e vinte e um reais", "dois mil trezentos e dez reais", "mil e duzentos reais", "cem reais",
@@ -480,8 +485,8 @@ test("valores por extenso e dia útil", async ({ page }) => {
 
 test("contrato: o administrador gera o contrato do cliente e os dados ficam guardados", async ({ page }) => {
   const erros = await abrir(page);
-  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.salvarComId("config", "comercial", { contratada: { nome: "Fulano de Tal", documento: "CNPJ 00.000.000/0001-00", cidade: "Cidade/SP", foro: "Cidade/SP" } }); });
-  await page.goto("/#/financeiro/contratos");
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.salvarComId("config", "comercial", { contratada: { nome: "Fulano de Tal", documento: "CNPJ 00.000.000/0001-00", cidade: "Cidade/SP", foro: "Cidade/SP" } }); });
+  await page.goto("/studio/#/financeiro/contratos");
   await page.locator(".linha-tabela", { hasText: "Grupo Exemplo" }).getByRole("button", { name: /contrato/i }).click();
   await page.fill("#f-contratante", "Empresa Exemplo LTDA");
   await page.fill("#f-documento", "CNPJ 11.111.111/0001-11");
@@ -506,14 +511,14 @@ test("contrato: o administrador gera o contrato do cliente e os dados ficam guar
 test("contrato do orçamento: escopo detalhado, anexo só com os serviços contratados, portfólio e cópia assinada", async ({ page }) => {
   const erros = await abrir(page);
   await page.evaluate(async () => {
-    const db = await import("/js/db.js");
+    const db = await import("/studio/js/db.js");
     await db.salvarComId("config", "comercial", { contratada: { nome: "Fulano de Tal", cidade: "Cidade/SP", foro: "Cidade/SP" } });
     const o = { para: "Loja Exemplo", clienteId: "loja", data: "2027-01-05", autorizaPortfolio: true, status: "aprovado", itens: [
       { nome: "Conteúdos estáticos completos", qtd: 4, preco: 50, tipo: "mensal", detalhes: ["Arte e legenda"], nota: "Até 2 rodadas de alteração." },
       { nome: "Captação de vídeo", qtd: 1, preco: 300, tipo: "unico", detalhes: [] },
       { nome: "Cachê de influenciador", qtd: 1, preco: 500, tipo: "unico", terceiro: "cliente", detalhes: [] }] };
     await db.salvarComId("orcamentos", "o9", o);
-    (await import("/js/views/comercial.js")).abrirOrcamentoNovo({ ...o, id: "o9" });
+    (await import("/studio/js/views/comercial.js")).abrirOrcamentoNovo({ ...o, id: "o9" });
   });
   await expect(page.locator(".modal label", { hasText: "autorização para divulgar" }).locator("input")).toBeChecked();
   await page.getByRole("button", { name: "📄 Gerar contrato" }).click();
@@ -541,7 +546,7 @@ test("contrato do orçamento: escopo detalhado, anexo só com os serviços contr
   await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/contratos"].loja.rascunho.texto)).toContain("Ajuste combinado na prévia.");
   // Marcar como assinado guarda a cópia do texto, que não muda mais
-  await page.goto("/#/financeiro/contratos");
+  await page.goto("/studio/#/financeiro/contratos");
   const linha = page.locator(".linha-tabela", { hasText: "Loja Exemplo" });
   await expect(linha.locator("select.status-contrato")).toHaveValue("gerado");
   await linha.locator("select.status-contrato").selectOption("assinado");
@@ -557,7 +562,7 @@ test("contrato do orçamento: escopo detalhado, anexo só com os serviços contr
   await expect(page.locator(".previa-contrato")).toHaveAttribute("readonly", "");
   await expect(page.locator(".previa-contrato")).toHaveValue(/Ajuste combinado na prévia/);
   // A proposta leva a autorização de portfólio
-  const doc = await page.evaluate(async () => (await import("/js/comercial.js")).documentoOrcamento({ para: "X", autorizaPortfolio: true, itens: [] }));
+  const doc = await page.evaluate(async () => (await import("/studio/js/comercial.js")).documentoOrcamento({ para: "X", autorizaPortfolio: true, itens: [] }));
   expect(doc).toContain("Autorização de divulgação");
   expect(erros).toEqual([]);
 });
@@ -565,7 +570,7 @@ test("contrato do orçamento: escopo detalhado, anexo só com os serviços contr
 test("orçamento: duplicar cria um rascunho igual para ajustar; serviços inativos recolhidos e excluídos de uma vez", async ({ page }) => {
   const erros = await abrir(page);
   await page.evaluate(async () => {
-    const db = await import("/js/db.js");
+    const db = await import("/studio/js/db.js");
     await db.salvarComId("config", "comercial", { servicos: [
       { id: "s1", nome: "Serviço ativo", categoria: "Conteúdo", tipo: "mensal", preco: 100 },
       { id: "s2", nome: "Serviço velho A", categoria: "Conteúdo", tipo: "mensal", preco: 50, status: "inativo" },
@@ -573,7 +578,7 @@ test("orçamento: duplicar cria um rascunho igual para ajustar; serviços inativ
     await db.salvarComId("orcamentos", "o1", { para: "Cliente Fictício", titulo: "Lançamento + landing page", status: "aprovado", data: "2026-11-01",
       itens: [{ nome: "Serviço ativo", qtd: 1, preco: 100, tipo: "mensal", detalhes: ["Entrega"] }, { nome: "Landing page", qtd: 1, preco: 900, tipo: "unico", detalhes: [] }] });
   });
-  await page.goto("/#/financeiro/orcamentos");
+  await page.goto("/studio/#/financeiro/orcamentos");
   await page.getByRole("button", { name: "Duplicar o orçamento de Cliente Fictício" }).click();
   await expect(page.locator(".modal")).toContainText("Lançamento + landing page (cópia)");
   await page.locator(".item-orcamento", { has: page.locator("input[value='Landing page']") }).getByRole("button", { name: "Remover item" }).click();
@@ -584,7 +589,7 @@ test("orçamento: duplicar cria um rascunho igual para ajustar; serviços inativ
   expect(copia).toMatchObject({ para: "Cliente Fictício", status: "rascunho", titulo: "Lançamento + landing page (cópia)" });
   expect(copia.itens.map((i) => i.nome)).toEqual(["Serviço ativo"]);
   // Inativos recolhidos no fim; um botão exclui todos
-  await page.goto("/#/financeiro/configurar");
+  await page.goto("/studio/#/financeiro/configurar");
   const inativos = page.locator(".grupo-inativos");
   await expect(inativos.locator("> summary")).toContainText("Inativos (2)");
   await expect(inativos.getByText("Serviço velho A")).toBeHidden();
@@ -599,11 +604,11 @@ test("orçamento: duplicar cria um rascunho igual para ajustar; serviços inativ
 test("proposta por link: o cliente lê, autoriza o portfólio e aceita; a resposta vai para o orçamento e para Pendências", async ({ page, context }) => {
   const erros = await abrir(page);
   await page.evaluate(async () => {
-    const db = await import("/js/db.js");
+    const db = await import("/studio/js/db.js");
     const o = { para: "Cliente Fictício", titulo: "Projeto de lançamento", status: "rascunho", data: new Date().toISOString().slice(0, 10), validade: 15, autorizaPortfolio: true,
       itens: [{ nome: "Material especial", qtd: 1, preco: 80, tipo: "unico", aPartir: true, detalhes: ["Peça principal"] }] };
     await db.salvarComId("orcamentos", "op", o);
-    (await import("/js/views/comercial.js")).abrirOrcamentoNovo({ ...o, id: "op" });
+    (await import("/studio/js/views/comercial.js")).abrirOrcamentoNovo({ ...o, id: "op" });
   });
   await page.getByRole("button", { name: "🔗 Link para o cliente" }).click();
   const link = await page.getByLabel("Link da proposta").inputValue();
@@ -636,7 +641,7 @@ test("proposta por link: o cliente lê, autoriza o portfólio e aceita; a respos
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/orcamentos"].op.status), { timeout: 10000 }).toBe("aprovado");
   const o2 = await page.evaluate(() => window.__store["espacos/hyper/orcamentos"].op);
   expect(o2).toMatchObject({ autorizaPortfolio: true, aceitoPor: "Pessoa Fictícia", respostaProposta: { aceito: true, autorizaPortfolio: true, vistoEm: 0 } });
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   const quadro = page.locator(".numero-pendencias");
   await expect(quadro).toContainText("1 proposta(s) respondida(s)");
   await quadro.click();
@@ -654,7 +659,7 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
   const erros = await abrir(page);
   const hoje = new Date().toISOString().slice(0, 10);
   await page.evaluate(async (hoje) => {
-    const db = await import("/js/db.js");
+    const db = await import("/studio/js/db.js");
     await db.salvarComId("config", "comercial", { servicos: [
       { id: "s1", nome: "Planejamento mensal", categoria: "Estratégia", tipo: "mensal", preco: 150 },
       { id: "s2", nome: "Carrossel completo", categoria: "Conteúdo", tipo: "unico", unidade: "Conteúdo", preco: 90 }] });
@@ -663,7 +668,7 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
     await db.salvarComId("orcamentos", "ok", { para: "Cliente Aprovado", titulo: "Proposta aprovada", status: "aprovado", data: hoje, itens: item });
   }, hoje);
   // Sem retorno há 5 dias: aparece em Pendências; "Lembrar em 3 dias" tira por enquanto
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await page.locator(".numero-pendencias").click();
   const parado = page.locator(".modal .pendencia-proposta", { hasText: "Proposta parada" });
   await expect(parado).toContainText("Enviado há 5 dias, sem resposta");
@@ -672,7 +677,7 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
   await expect(page.locator(".modal .pendencia-proposta")).toHaveCount(0);
   await page.keyboard.press("Escape");
   // Quadros filtram; aprovado tem Contrato na linha
-  await page.goto("/#/financeiro/orcamentos");
+  await page.goto("/studio/#/financeiro/orcamentos");
   await page.locator(".resumo button", { hasText: "Aprovado" }).click();
   await expect(page.locator(".lista-orcamentos .linha-tabela")).toHaveCount(1);
   await expect(page.locator(".lista-orcamentos .linha-tabela")).toContainText("Cliente Aprovado");
@@ -692,6 +697,7 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
   await page.getByLabel("Adicionar serviço").dispatchEvent("change");
   await expect(page.locator(".item-orcamento")).toHaveCount(2);
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
   const novo = await page.evaluate(() => Object.values(window.__store["espacos/hyper/orcamentos"]).find((o) => !o.modelo && o.titulo === "Proposta aprovada" && o.status === "rascunho"));
   expect(novo).toMatchObject({ para: "", modelo: false });
   // Orçamento novo: a busca troca o item inicial em vez de somar
@@ -701,13 +707,14 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
   await expect(page.locator(".item-orcamento")).toHaveCount(1);
   await expect(page.getByLabel("Preço (R$)").first()).toHaveValue("90");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
   // Serviços: mudou e saiu sem salvar → salva sozinho
-  await page.goto("/#/financeiro/configurar");
+  await page.goto("/studio/#/financeiro/configurar");
   const primeiro = page.locator(".item-config").first();
   await primeiro.locator("> summary").click();
   await primeiro.getByLabel("Nome", { exact: true }).fill("Planejamento estratégico mensal");
   await expect(page.locator(".aviso-nao-salvo")).toBeVisible();
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial.servicos.map((x) => x.nome))).toContain("Planejamento estratégico mensal");
   expect(erros).toEqual([]);
 });
@@ -715,14 +722,14 @@ test("orçamentos: sem retorno em Pendências, filtro pelos quadros, modelos, bu
 test("Pendências: o 🗑 exclui cada pendência (proposta respondida, orçamento sem retorno, pedido de acesso) sem apagar o orçamento", async ({ page }) => {
   const erros = await abrir(page);
   await page.evaluate(async () => {
-    const db = await import("/js/db.js");
+    const db = await import("/studio/js/db.js");
     const item = [{ nome: "Serviço", qtd: 1, preco: 100, tipo: "unico", detalhes: [] }];
     await db.salvarComId("orcamentos", "teste", { para: "Cliente Teste", titulo: "Proposta de teste", status: "aprovado", data: "2026-11-01", itens: item,
       respostaProposta: { aceito: true, nome: "Fulano", em: Date.now(), vistoEm: 0 } });
     await db.salvarComId("orcamentos", "parado", { para: "Cliente Parado", titulo: "Proposta parada", status: "enviado", data: "2026-11-01", enviadoEm: Date.now() - 6 * 86400000, itens: item });
     await db.salvarComId("membros", "novo", { nome: "Pessoa Nova", email: "nova@exemplo.com", status: "pendente", papel: "basico", permissoes: [] });
   });
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await page.locator(".numero-pendencias").click();
   const janela = page.locator(".modal").last();
   await janela.getByRole("button", { name: "Excluir pendência: Proposta de teste" }).click();
@@ -740,7 +747,7 @@ test("Pendências: o 🗑 exclui cada pendência (proposta respondida, orçament
 
 test("orçamento: monta com os serviços do catálogo e calcula o total com desconto", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/financeiro/orcamentos");
+  await page.goto("/studio/#/financeiro/orcamentos");
   await page.getByRole("button", { name: "+ Orçamento" }).click();
   await page.locator(".modal input[placeholder='Nome da empresa ou pessoa']").fill("Padaria Exemplo");
   await page.locator(".item-orcamento input[aria-label='Preço (R$)']").fill("1000");
@@ -756,10 +763,10 @@ test("orçamento: monta com os serviços do catálogo e calcula o total com desc
 test("contrato puxa o preço da tabela dos serviços e aplica o desconto", async ({ page }) => {
   await abrir(page);
   await page.evaluate(async () => {
-    const db = await import("/js/db.js");
-    const c = await import("/js/comercial.js");
+    const db = await import("/studio/js/db.js");
+    const c = await import("/studio/js/comercial.js");
     await db.salvarComId("config", "comercial", { servicos: c.SERVICOS_PADRAO.map((s) => ({ ...s, preco: s.id === "trafego" ? 800 : s.id === "landing" ? 1200 : 0 })) });
-    (await import("/js/views/comercial.js")).abrirGeradorContrato("loja");
+    (await import("/studio/js/views/comercial.js")).abrirGeradorContrato("loja");
   });
   await page.locator(".chip-check", { hasText: "Gestão de tráfego pago" }).locator("input").check();
   await expect(page.locator("#f-mensalidade")).toHaveValue("800");
@@ -782,7 +789,7 @@ test("contrato puxa o preço da tabela dos serviços e aplica o desconto", async
 test("proposta: condições de pagamento e escopo no formato da Hyper", async ({ page }) => {
   await abrir(page);
   const r = await page.evaluate(async () => {
-    const c = await import("/js/comercial.js");
+    const c = await import("/studio/js/comercial.js");
     const o = { para: "Academia Exemplo", titulo: "Aniversário", parcelas: 2, descontoAvista: 5,
       itens: [{ nome: "Criação gráfica", preco: 750, qtd: 1, tipo: "unico", detalhes: ["Carrosséis", "Convites"], nota: "Um total de 14 criativos." },
         { nome: "Produção de 2 vídeos", preco: 250, qtd: 2, tipo: "unico", detalhes: [] }] };
@@ -798,7 +805,7 @@ test("proposta: condições de pagamento e escopo no formato da Hyper", async ({
 
 test("confirmar é verde e cancelar é vermelho", async ({ page }) => {
   await abrir(page);
-  await page.evaluate(async () => { (await import("/js/ui.js")).confirmar("Tudo certo?"); });
+  await page.evaluate(async () => { (await import("/studio/js/ui.js")).confirmar("Tudo certo?"); });
   const cor = (nome) => page.locator(".modal").getByRole("button", { name: nome, exact: true }).evaluate((b) => getComputedStyle(b).backgroundColor);
   expect(await cor("Confirmar")).toBe("rgb(30, 142, 78)");
   expect(await page.locator(".modal").getByRole("button", { name: "Cancelar" }).evaluate((b) => getComputedStyle(b).color)).toBe("rgb(179, 38, 30)");
@@ -817,13 +824,13 @@ test("celular: barra de baixo com 5 atalhos e o + no meio", async ({ page }) => 
   await itens.nth(2).click(); // o "+" oferece post, tarefa ou compromisso
   await expect(page.locator(".modal .escolha-dia button")).toHaveCount(3);
   await page.keyboard.press("Escape");
-  await page.goto("/#/financeiro");
+  await page.goto("/studio/#/financeiro");
   for (const n of await page.locator(".numero strong").all()) expect(await n.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
 });
 
 test("status da tarefa em botões", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.getByRole("button", { name: /\+ Novo/ }).click();
   await page.getByRole("menuitem", { name: /Tarefa/ }).click();
   await page.fill("#f-titulo", "Estúdio");
@@ -840,7 +847,7 @@ test("status da tarefa em botões", async ({ page }) => {
 
 test("topo de Tarefas igual nas quatro visões e logo leva para o Hoje", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   const medidas = [];
   for (const visao of ["Calendário", "Quadro", "Lista", "Equipe"]) {
     await page.locator(".visoes-tarefas").getByRole("tab", { name: new RegExp(visao) }).click();
@@ -863,11 +870,11 @@ test("topo de Tarefas igual nas quatro visões e logo leva para o Hoje", async (
 test("grupo: escolhe a marca antes e a ficha fica igual à de um cliente comum", async ({ page }) => {
   await abrir(page);
   await page.evaluate(async () => {
-    const db = await import("/js/db.js");
+    const db = await import("/studio/js/db.js");
     await db.salvarComId("marcas", "ma", { nome: "Marca A", clienteId: "grupo", ativo: true, paleta: ["#2D6CDF"] });
     await db.salvarComId("marcas", "mb", { nome: "Marca B", clienteId: "grupo", ativo: true, paleta: ["#B4415A"], instagram: "@marcab" });
   });
-  await page.goto("/#/clientes/grupo");
+  await page.goto("/studio/#/clientes/grupo");
   await expect(page.locator("#conteudo")).toContainText("Qual marca você quer abrir?");
   await expect(page.locator(".cartao-marca")).toHaveCount(3); // Marca A, Marca B e o geral do grupo
   await page.locator(".cartao-marca", { hasText: "Marca A" }).click();
@@ -893,7 +900,7 @@ test("grupo: escolhe a marca antes e a ficha fica igual à de um cliente comum",
   await expect(page.locator(".painel-filtros select[aria-label=Marca]")).toHaveValue("ma");
 
   // Geral do grupo: escopo; tráfego, relatórios e financeiro abrem nas telas próprias
-  await page.goto("/#/clientes/grupo/marca/grupo");
+  await page.goto("/studio/#/clientes/grupo/marca/grupo");
   await expect(page.locator(".ficha .abas").getByRole("tab", { name: "Escopo" })).toHaveCount(1);
   await expect(page.locator(".ficha .abas").getByRole("tab", { name: "Financeiro" })).toHaveCount(0);
   await page.locator(".atalhos-cliente").getByRole("link", { name: "↗ Tráfego pago" }).click();
@@ -901,7 +908,7 @@ test("grupo: escolhe a marca antes e a ficha fica igual à de um cliente comum",
   await expect(page.locator("select[aria-label=Cliente]")).toHaveValue("grupo");
 
   // Cliente comum: abre direto, mesmas abas de redes, sem Tarefas/Conteúdo
-  await page.goto("/#/clientes/loja");
+  await page.goto("/studio/#/clientes/loja");
   await expect(page.locator(".ficha .abas").getByRole("tab", { name: "Tarefas" })).toHaveCount(0);
   await page.getByRole("tab", { name: "Contas" }).click();
   await page.getByRole("button", { name: "Editar redes" }).click();
@@ -937,7 +944,7 @@ test("portal do cliente: só as marcas dele, aprova, pede ajuste e sugere post",
   await page.locator(".portal-post", { hasText: "Post para aprovar" }).getByRole("button", { name: /Aprovar/ }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pa.statusConteudo)).toBe("aprovado");
 
-  await page.locator(".portal-post", { hasText: "Post com ajuste" }).getByRole("button", { name: "Pedir ajuste" }).click();
+  await page.locator(".portal-post", { hasText: "Post com ajuste" }).getByRole("button", { name: "Pedir revisão" }).click();
   await page.fill("#f-comentario", "Trocar a foto");
   await page.click(".modal button[type=submit]");
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pc.aprovacaoCliente?.comentario)).toBe("Trocar a foto");
@@ -950,22 +957,22 @@ test("portal do cliente: só as marcas dele, aprova, pede ajuste e sugere post",
     .toMatchObject({ tipo: "Conteúdo", clienteId: "grupo", marcaId: "ma", statusConteudo: "ideia", sugeridoPeloCliente: "Carla Cliente" });
 
   // Publicado há mais de 7 dias (imagem já apagada pela faxina): aviso com o link do perfil, não um buraco
-  await page.goto("/#/calendario");
+  await page.goto("/studio/#/calendario");
   await page.locator(".portal-post", { hasText: "Post publicado antigo" }).getByRole("button", { name: /Ver post/ }).click();
   await expect(page.locator(".modal .arte-publicada")).toContainText("já está publicada no Instagram");
   await expect(page.locator(".modal .arte-publicada a")).toHaveAttribute("href", "https://instagram.com/marcaa");
   await page.keyboard.press("Escape");
 
-  await page.goto("/#/marca");
+  await page.goto("/studio/#/marca");
   await expect(page.locator("#conteudo")).toContainText("Animado e próximo");
-  await page.goto("/#/financeiro"); // tela da equipe: volta para o Início
+  await page.goto("/studio/#/financeiro"); // tela da equipe: volta para o Início
   await expect(page.locator("#conteudo h1")).toContainText("Olá, Carla");
   expect(erros).toEqual([]);
 });
 
 test("administrador adiciona uma pessoa do cliente com uma marca só; financeiro não é área da equipe", async ({ page }) => {
   await abrir(page, { extra: { marcas: { ma: { nome: "Marca A", clienteId: "grupo", ativo: true, paleta: [] } } } });
-  await page.goto("/#/usuarios");
+  await page.goto("/studio/#/usuarios");
   await page.getByRole("button", { name: /Adicionar usuário/ }).click();
   await expect(page.locator(".modal .chip-check", { hasText: "Financeiro" })).toHaveCount(0);
   await page.fill("#f-nome", "Carla");
@@ -987,7 +994,7 @@ test("portal do cliente: sem Studio; sugere post e cria a copy pelo pedido", asy
     }
   });
   await expect(page.locator("#menu")).not.toContainText("Studio");
-  await page.goto("/#/studio");
+  await page.goto("/studio/#/studio");
   await expect(page).toHaveURL(/#\/inicio/);
   await page.getByRole("button", { name: "+ Sugerir um post" }).click();
   await page.fill("#f-titulo", "Promoção de inverno");
@@ -1013,7 +1020,7 @@ test("Produzir semana: posts planejados viram checklist dentro da tarefa; extras
   // Formato antigo vira o novo
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].pB.formato)).toBe("Vídeo");
 
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.locator(".visoes-tarefas").getByRole("tab", { name: /Quadro/ }).click();
   await expect(page.locator("#conteudo")).toContainText("Produzir semana — Loja Exemplo");
   await expect(page.locator(".cartao-tarefa", { hasText: "Produzir semana" })).toContainText("0/2 posts");
@@ -1051,7 +1058,7 @@ test("Produzir semana: posts planejados viram checklist dentro da tarefa; extras
 
 test("post novo: formatos novos, nasce como extra e Criar copy preenche a copy e o texto da arte", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.getByRole("button", { name: /\+ Novo/ }).click();
   await page.getByRole("menuitem", { name: /Post/ }).click();
   const opcoes = await page.locator("#f-formato option").allTextContents();
@@ -1061,6 +1068,7 @@ test("post novo: formatos novos, nasce como extra e Criar copy preenche a copy e
   await expect(page.locator("#f-extra")).toBeChecked();
   await page.selectOption("#f-clienteId", "loja");
   await page.fill("#f-titulo", "Post com IA");
+  await abaPost(page, "Texto");
   await page.getByRole("button", { name: "✨ Criar copy" }).click();
   const janela = page.locator(".modal").last();
   await expect(janela).toContainText("Ficha da marca para a IA");
@@ -1083,7 +1091,7 @@ test("motor de pedidos: manual, marca, exemplos aprovados, data comemorativa e l
     tarefas: { ap: { titulo: "Post aprovado antigo", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", statusConteudo: "publicado", status: "concluido", concluidoEm: dia(-5), dataPublicacao: dia(-5), prazo: dia(-6), copy: "Esta é uma legenda aprovada da loja, com o jeito dela de falar e uma chamada para ação.", checklist: [] } }
   } });
   const r = await page.evaluate(async () => {
-    const ia = await import("/js/ia.js");
+    const ia = await import("/studio/js/ia.js");
     const pedido = ia.montarPedido("copy", { clienteId: "loja", marcaId: "", post: { titulo: "Natal na loja", formato: "Carrossel", rede: "Instagram", dataPublicacao: "2026-12-23", roteiro: "Presentes até R$ 100" } });
     const lida = ia.lerResposta("Aqui vai:\n[LEGENDA]\nTexto final\n[LÂMINAS]\nLâmina 1: capa");
     const nada = ia.lerResposta("Só um texto sem marcador");
@@ -1110,7 +1118,7 @@ test("marca: medidor, sem o quadro de ajustes dos clientes (ficam no Hoje), sem 
   await abrir(page, { extra: { tarefas: {
     aj: { titulo: "Post com ajuste", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", statusConteudo: "producao", status: "andamento", dataPublicacao: dia(3), prazo: dia(2),
       aprovacaoCliente: { decisao: "ajuste", comentario: "Não usar a palavra barato", em: Date.now() }, checklist: [] } } } });
-  await page.goto("/#/clientes/loja");
+  await page.goto("/studio/#/clientes/loja");
   await page.getByRole("tab", { name: "Marca" }).click();
   await expect(page.locator(".medidor-marca")).toContainText("Ficha da marca para a IA");
   await expect(page.getByRole("button", { name: /Kit da marca|Sugerir melhoria/ })).toHaveCount(0);
@@ -1120,24 +1128,24 @@ test("marca: medidor, sem o quadro de ajustes dos clientes (ficam no Hoje), sem 
   await expect(page.locator(".aprendizados")).toHaveCount(0);
   await expect(page.locator("#conteudo")).not.toContainText("O que os clientes pediram");
   // Diretriz só de um formato continua valendo só nele
-  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.atualizar("clientes", "loja", { diretrizes: "- [Estático] Não usar a palavra barato" }); });
-  await expect.poll(() => page.evaluate(async () => { const ia = await import("/js/ia.js");
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.atualizar("clientes", "loja", { diretrizes: "- [Estático] Não usar a palavra barato" }); });
+  await expect.poll(() => page.evaluate(async () => { const ia = await import("/studio/js/ia.js");
     return [ia.montarPedido("copy", { clienteId: "loja", post: { titulo: "x", formato: "Estático" } }).includes("Não usar a palavra barato"), ia.montarPedido("carrossel", { clienteId: "loja", post: { titulo: "x", formato: "Carrossel" } }).includes("Não usar a palavra barato")]; })).toEqual([true, false]);
 
-  await page.goto("/#/config");
+  await page.goto("/studio/#/config");
   await expect(page.locator("#conteudo")).not.toContainText("OpenAI");
   await page.locator("summary", { hasText: "Manual de escrita da Hyper" }).click();
   await page.getByText("Ver e editar o manual").click();
   await page.fill("#manual-hyper", "# Manual de teste\nSempre falar de você.");
   await page.getByRole("button", { name: "Salvar manual" }).click();
-  await expect.poll(() => page.evaluate(async () => (await import("/js/ia.js")).montarPedido("copy", { clienteId: "loja", post: { titulo: "x" } }))).toContain("Sempre falar de você.");
+  await expect.poll(() => page.evaluate(async () => (await import("/studio/js/ia.js")).montarPedido("copy", { clienteId: "loja", post: { titulo: "x" } }))).toContain("Sempre falar de você.");
 });
 
 test("Hoje: cada dia dos próximos 7 dias abre e fecha", async ({ page }) => {
   await abrir(page, { extra: { tarefas: {
     d2: { titulo: "Tarefa depois de amanhã", tipo: "Organização", clienteId: "", prazo: dia(2), status: "a_fazer", checklist: [] }
   } } });
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await page.getByRole("tab", { name: "Equipe" }).click();
   const dia2 = page.locator("details.grupo-dia", { hasText: "Tarefa depois de amanhã" });
   await expect(dia2).toHaveAttribute("open", "");
@@ -1155,10 +1163,12 @@ test("Enviar para aprovação à vista: no post (link só dele, salva antes) e n
   const erros = await abrir(page, { extra: { tarefas: {
     solto: { titulo: "Post solto", tipo: "Conteúdo", clienteId: "loja", formato: "Vídeo", rede: "Instagram", dataPublicacao: dia(4), prazo: dia(2), statusConteudo: "ideia", status: "a_fazer", roteiro: "Roteiro do vídeo", checklist: [] }
   } } });
-  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "solto")); });
+  await page.evaluate(async () => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", "solto")); });
   const barra = page.locator(".modal .barra-aprovacao");
   await expect(barra).toContainText("o cliente aprova o tema e o roteiro");
+  await abaPost(page, "Texto");
   await page.locator(".modal #f-roteiro").fill("Roteiro revisado");
+  await abaPost(page, "Post");
   await barra.getByRole("button", { name: "🔗 Enviar para aprovação" }).click();
   await expect(page.locator(".modal").last()).toContainText("Link de aprovação");
   const link = await page.evaluate(() => Object.entries(window.__store["espacos/hyper/aprovacoes"]).map(([id, a]) => ({ id, ...a }))[0]);
@@ -1168,7 +1178,7 @@ test("Enviar para aprovação à vista: no post (link só dele, salva antes) e n
   expect(await page.evaluate(() => window.__store["espacos/hyper/tarefas"].solto.roteiro)).toBe("Roteiro revisado");
   await page.keyboard.press("Escape");
   // Calendário: botão à vista; sem cliente filtrado, pergunta o cliente
-  await page.goto("/#/calendario");
+  await page.goto("/studio/#/calendario");
   await page.locator(".tela-acoes").getByRole("button", { name: "🔗 Enviar para aprovação" }).click();
   await expect(page.locator(".modal").last()).toContainText("Enviar para aprovação");
   expect(erros).toEqual([]);
@@ -1183,7 +1193,7 @@ test("Produzir semana: juntar as semanas seguintes num card só (o card próprio
     p3: { titulo: "Post semana 3", tipo: "Conteúdo", clienteId: "loja", formato: "Vídeo", dataPublicacao: dia(17), prazo: dia(14), statusConteudo: "ideia", status: "a_fazer", checklist: [] },
     p4: { titulo: "Vídeo semana 4", tipo: "Conteúdo", clienteId: "loja", formato: "Vídeo", dataPublicacao: dia(24), prazo: dia(21), statusConteudo: "ideia", status: "a_fazer", checklist: [] }
   } } });
-  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "prod")); });
+  await page.evaluate(async () => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", "prod")); });
   const caixa = page.locator(".semana-producao");
   await expect(caixa.locator(".checklist-producao").first().locator("li")).toHaveCount(1);
   await caixa.getByRole("button", { name: "＋ Juntar outras semanas" }).click();
@@ -1201,7 +1211,7 @@ test("Produzir semana: juntar as semanas seguintes num card só (o card próprio
   const prod = await page.evaluate(() => window.__store["espacos/hyper/tarefas"].prod);
   expect(prod.semanasJuntas).toHaveLength(2);
   expect(prod.titulo).toMatch(/^Produzir semanas .* — Loja Exemplo$/);
-  expect(await page.evaluate(async (s) => (await import("/js/producao.js")).producaoQueJuntou("loja", s)?.id, prod.semanasJuntas[0])).toBe("prod");
+  expect(await page.evaluate(async (s) => (await import("/studio/js/producao.js")).producaoQueJuntou("loja", s)?.id, prod.semanasJuntas[0])).toBe("prod");
   // Mandar tudo para aprovação num link só
   await caixa.getByRole("button", { name: /Enviar semanas para aprovação/ }).click();
   await page.getByRole("button", { name: "Confirmar" }).click();
@@ -1220,7 +1230,7 @@ test("+ Novo → Material para aprovação: posts que já estão no app + materi
     ja: { titulo: "Post já no app", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", dataPublicacao: dia(20), prazo: dia(18), statusConteudo: "producao", status: "andamento", copy: "Legenda", checklist: [] },
     pub: { titulo: "Post publicado", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", dataPublicacao: dia(1), prazo: dia(0), statusConteudo: "publicado", status: "concluido", checklist: [] }
   } } });
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await page.getByRole("button", { name: "+ Novo" }).click();
   await page.getByRole("menuitem", { name: /Material para aprovação/ }).click();
   const janela = page.locator(".modal").last();
@@ -1250,7 +1260,7 @@ test("Produzir semana: roteiros dos vídeos da semana seguinte, alerta, aprovaç
     pB: { titulo: "Post da semana B", tipo: "Conteúdo", clienteId: "loja", formato: "Carrossel", rede: "Instagram", dataPublicacao: dia(5), prazo: dia(3), statusConteudo: "ideia", status: "a_fazer", checklist: [] },
     vid: { titulo: "Vídeo da outra semana", tipo: "Conteúdo", clienteId: "loja", formato: "Vídeo", rede: "Instagram", dataPublicacao: dia(10), prazo: dia(7), statusConteudo: "ideia", status: "a_fazer", checklist: [] }
   } } });
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.locator(".visoes-tarefas").getByRole("tab", { name: /Quadro/ }).click();
   await expect(page.locator(".cartao-tarefa", { hasText: "Produzir semana" })).toContainText("perto da data");
   await page.locator(".cartao-tarefa", { hasText: "Produzir semana" }).click();
@@ -1281,7 +1291,7 @@ test("Produzir semana: roteiros dos vídeos da semana seguinte, alerta, aprovaç
 
 test("Ajustes: menus configuráveis aparecem no card; prazo automático, pilar, briefing e duplicar", async ({ page }) => {
   await abrir(page, { extra: { clientes: { loja: { nome: "Loja Exemplo", ativo: true, paleta: [], cor: "#C98A00", tomDeVoz: "Leve e direto", pilares: "Educativo\nOferta" } } } });
-  await page.goto("/#/config");
+  await page.goto("/studio/#/config");
   await page.locator("summary", { hasText: "Menus e listas" }).click();
   await page.getByText("Editar menus").click();
   const tipos = page.locator(".editor-lista", { hasText: "Tipos de tarefa" });
@@ -1293,9 +1303,9 @@ test("Ajustes: menus configuráveis aparecem no card; prazo automático, pilar, 
   await page.getByRole("button", { name: "Salvar menus" }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"]?.listas?.tipos)).toContain("Jurídico");
   // Espera o app aplicar a configuração nova (chega pelo ouvinte do banco)
-  await expect.poll(() => page.evaluate(async () => (await import("/js/constantes.js")).ANTECEDENCIA["Vídeo"])).toBe(4);
+  await expect.poll(() => page.evaluate(async () => (await import("/studio/js/constantes.js")).ANTECEDENCIA["Vídeo"])).toBe(4);
 
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.getByRole("button", { name: /\+ Novo/ }).click();
   await page.getByRole("menuitem", { name: /Post/ }).click();
   expect(await page.locator("#f-tipo option").allTextContents()).toContain("Jurídico");
@@ -1306,24 +1316,26 @@ test("Ajustes: menus configuráveis aparecem no card; prazo automático, pilar, 
   await expect(page.locator("#f-prazo")).toHaveValue(dia(6)); // 4 dias antes (configurado)
   expect(await page.locator("#f-pilar option").allTextContents()).toEqual(["—", "Educativo", "Oferta"]);
   await page.selectOption("#f-pilar", "Oferta");
+  await abaPost(page, "Texto");
   await page.getByRole("button", { name: "Montar briefing" }).click();
   await page.locator(".modal").last().locator("#f-assunto").fill("Aula experimental");
   await page.locator(".modal").last().locator("#f-cta").fill("Chamar no WhatsApp");
   await page.locator(".modal").last().locator("button[type=submit]").click();
   await expect(page.locator("#f-roteiro")).toHaveValue(/Assunto: Aula experimental[\s\S]*Chamada para ação: Chamar no WhatsApp/);
+  await abaPost(page, "Post");
   await page.fill("#f-titulo", "Post com pilar");
   await page.locator(".modal button[type=submit]").click();
   await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/tarefas"]).find((t) => t.titulo === "Post com pilar")?.pilar)).toBe("Oferta");
 
   // Duplicar
   const id = await page.evaluate(() => Object.entries(window.__store["espacos/hyper/tarefas"]).find(([, t]) => t.titulo === "Post com pilar")[0]);
-  await page.evaluate(async (id) => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", id)); }, id);
+  await page.evaluate(async (id) => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", id)); }, id);
   await page.getByRole("button", { name: "⧉ Duplicar" }).click();
   await expect(page.locator("#f-titulo")).toHaveValue("Post com pilar (cópia)");
   await page.keyboard.press("Escape");
 
   // Pilares do mês no calendário (cliente filtrado)
-  await page.goto(`/#/calendario/loja/${dia(10).slice(0, 7)}`);
+  await page.goto(`/studio/#/calendario/loja/${dia(10).slice(0, 7)}`);
   await expect(page.locator(".resumo-pilares")).toContainText("Oferta · 1");
   await expect(page.locator(".resumo-pilares")).toContainText("Educativo · 0");
 });
@@ -1333,7 +1345,7 @@ test("pedido de copy certo para cada formato, vídeo já gravado, anúncio, exem
     ex1: { titulo: "Post marcado", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", statusConteudo: "ideia", status: "a_fazer", dataPublicacao: dia(-3), prazo: dia(-4), exemplo: true, copy: "Esta é a copy marcada como exemplo pela equipe, com o jeito da loja.", checklist: [] },
     ex2: { titulo: "Post aprovado comum", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", statusConteudo: "publicado", status: "concluido", concluidoEm: dia(-2), dataPublicacao: dia(-2), prazo: dia(-3), copy: "Copy aprovada mas que ninguém marcou como exemplo para a IA aprender.", checklist: [] } } } });
   const r = await page.evaluate(async () => {
-    const ia = await import("/js/ia.js");
+    const ia = await import("/studio/js/ia.js");
     const p = (post) => ia.montarPedido(ia.tipoDoPedido(post), { clienteId: "loja", marcaId: "", post: { titulo: "Tema", ...post } });
     return {
       tipos: ["Estático", "Carrossel", "Vídeo", "Story", "Anúncio", "Artigo", "Blog", "E-mail marketing", "WhatsApp", "Outro"].map((formato) => ia.tipoDoPedido({ tipo: "Conteúdo", formato })),
@@ -1360,14 +1372,16 @@ test("pedido de copy certo para cada formato, vídeo já gravado, anúncio, exem
   expect(r.anuncio2.copy).toBe("Variação 1");
 
   // No post: objetivo é a etapa do funil; vídeo já gravado pede a transcrição
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.getByRole("button", { name: /\+ Novo/ }).click();
   await page.getByRole("menuitem", { name: /Post/ }).click();
   await expect(page.locator("#f-objetivo option")).toHaveText(["—", "Reconhecimento", "Consideração", "Conversão", "Relacionamento"]);
   await page.selectOption("#f-formato", "Vídeo");
+  await abaPost(page, "Texto");
   await page.locator("#f-videoGravado").check();
   await expect(page.locator("#f-transcricao")).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
   // Tarefa comum: campo Texto com "Criar texto"
   await page.getByRole("button", { name: /\+ Novo/ }).click();
   await page.getByRole("menuitem", { name: /Tarefa/ }).click();
@@ -1383,7 +1397,7 @@ test("pedido de copy certo para cada formato, vídeo já gravado, anúncio, exem
 
 test("campanha: agrupa peças na ficha, aparece no post e entra no pedido de copy", async ({ page }) => {
   const erros = await abrir(page);
-  await page.goto("/#/clientes/loja");
+  await page.goto("/studio/#/clientes/loja");
   await page.getByRole("tab", { name: "Campanhas" }).click();
   await page.getByRole("button", { name: "+ Campanha" }).click();
   await page.fill("#f-nome", "Natal da Loja");
@@ -1397,6 +1411,7 @@ test("campanha: agrupa peças na ficha, aparece no post e entra no pedido de cop
   // O post avisa que o briefing da campanha já vai junto; e a janela da IA não pede briefing de novo
   await expect(page.locator(".modal .form-nota")).toContainText("O briefing da campanha");
   await page.fill("#f-titulo", "Cestas de Natal");
+  await abaPost(page, "Texto");
   await page.getByRole("button", { name: "✨ Criar copy" }).click();
   await expect(page.locator(".modal").last().locator(".faixa-info")).toContainText('Vai junto o briefing da campanha "Natal da Loja"');
   await expect(page.locator(".modal").last().locator(".faixa-alerta", { hasText: "Sem briefing" })).toHaveCount(0);
@@ -1406,7 +1421,7 @@ test("campanha: agrupa peças na ficha, aparece no post e entra no pedido de cop
   await expect(page.locator(".aba-campanhas .campanha-cartao")).toContainText("0 de 1 peça(s) prontas");
   const pedido = await page.evaluate(async () => {
     const t = Object.entries(window.__store["espacos/hyper/tarefas"]).find(([, x]) => x.titulo === "Cestas de Natal");
-    const ia = await import("/js/ia.js");
+    const ia = await import("/studio/js/ia.js");
     return ia.montarPedido("copy", { clienteId: "loja", post: { id: t[0], ...t[1] } });
   });
   expect(pedido).toContain("## A campanha deste conteúdo");
@@ -1419,7 +1434,7 @@ test("campanha: agrupa peças na ficha, aparece no post e entra no pedido de cop
 
 test("escopo do cliente e datas comemorativas da Hyper", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/clientes/loja");
+  await page.goto("/studio/#/clientes/loja");
   await page.getByRole("tab", { name: "Escopo" }).click();
   await page.getByRole("button", { name: "+ Linha" }).click();
   const linha = page.locator(".tabela-escopo tbody tr").last();
@@ -1437,36 +1452,36 @@ test("escopo do cliente e datas comemorativas da Hyper", async ({ page }) => {
   await page.fill("#marca-data-nome", "Dia do Queijo");
   await page.locator(".datas-marca").getByRole("button", { name: "+ Data" }).click();
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/clientes"].loja.datas)).toEqual([{ quando: "01-20", nome: "Dia do Queijo" }]);
-  const datas = await page.evaluate(async () => { const ia = await import("/js/ia.js"); return [ia.datasPerto("2027-01-18", 3, "loja", "").map((d) => d.nome), ia.datasPerto("2027-01-18", 3, "grupo", "").map((d) => d.nome)]; });
+  const datas = await page.evaluate(async () => { const ia = await import("/studio/js/ia.js"); return [ia.datasPerto("2027-01-18", 3, "loja", "").map((d) => d.nome), ia.datasPerto("2027-01-18", 3, "grupo", "").map((d) => d.nome)]; });
   expect(datas[0]).toContain("Dia do Queijo");
   expect(datas[0]).toContain("Janeiro Branco (saúde mental)");
   expect(datas[1]).not.toContain("Dia do Queijo");
-  await page.goto("/#/calendario/loja/2027-01");
+  await page.goto("/studio/#/calendario/loja/2027-01");
   await expect(page.locator(".datas-do-mes")).toContainText("Dia do Queijo");
   await expect(page.locator(".cal-dia .data-cal.feriado", { hasText: "Confraternização Universal" })).toHaveCount(1);
-  await page.goto("/#/calendario/loja/2027-01/planejar");
+  await page.goto("/studio/#/calendario/loja/2027-01/planejar");
   await expect(page.locator(".plano-dia .data-cal.marca", { hasText: "Dia do Queijo" })).toHaveCount(1);
-  await page.goto("/#/config");
+  await page.goto("/studio/#/config");
   await expect(page.locator("#conteudo h2", { hasText: "Datas comemorativas" })).toHaveCount(0);
   await expect(page.locator("#conteudo h2", { hasText: "Espaço dos criativos" })).toHaveCount(0);
 });
 
 test("ajustes: quadros recolhem, backup por último e o aberto é lembrado", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/config");
+  await page.goto("/studio/#/config");
   const quadros = page.locator("#conteudo details.recolhivel");
   await expect(quadros.last().locator("summary")).toHaveText("Backup");
   await expect(page.getByRole("button", { name: "Baixar backup (.json)" })).toBeHidden();
   await quadros.last().locator("summary").click();
   await expect(page.getByRole("button", { name: "Baixar backup (.json)" })).toBeVisible();
-  await page.goto("/#/hoje");
-  await page.goto("/#/config");
+  await page.goto("/studio/#/hoje");
+  await page.goto("/studio/#/config");
   await expect(page.getByRole("button", { name: "Baixar backup (.json)" })).toBeVisible();
 });
 
 test("hoje: + Novo oferece post, tarefa e compromisso", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await page.getByRole("button", { name: "+ Novo" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["▣ Post", "✓ Tarefa", "◷ Compromisso", "🔗 Material para aprovação"]);
   await page.getByRole("menuitem", { name: "✓ Tarefa" }).click();
@@ -1475,7 +1490,7 @@ test("hoje: + Novo oferece post, tarefa e compromisso", async ({ page }) => {
 
 test("planejamento: importar JSON coloca os posts do mês no rascunho", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/calendario/loja/2027-03/planejar");
+  await page.goto("/studio/#/calendario/loja/2027-03/planejar");
   await page.getByRole("button", { name: "Importar planejamento (JSON)" }).click();
   await page.fill("#plano-json", JSON.stringify({ tipo: "planejamento-hyper", posts: [
     { data: "2027-03-02", formato: "Carrossel", rede: "Instagram", titulo: "5 dicas de outono", pilar: "Educação", objetivo: "Topo", copy: "Legenda pronta" },
@@ -1498,8 +1513,8 @@ test("planejamento: importar JSON coloca os posts do mês no rascunho", async ({
 
 test("aprovação de tema: ideia aprovada pelo link vai para a produção", async ({ page, context }) => {
   await abrir(page);
-  await page.evaluate(async () => { const db = await import("/js/db.js"); await db.salvarComId("tarefas", "id1", { titulo: "Ideia de carrossel", tipo: "Conteúdo", clienteId: "grupo", formato: "Carrossel", rede: "Instagram", dataPublicacao: new Date().toISOString().slice(0, 10), roteiro: "5 dicas", statusConteudo: "ideia", status: "a_fazer", checklist: [] }); });
-  await page.evaluate(async () => { const a = await import("/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
+  await page.evaluate(async () => { const db = await import("/studio/js/db.js"); await db.salvarComId("tarefas", "id1", { titulo: "Ideia de carrossel", tipo: "Conteúdo", clienteId: "grupo", formato: "Carrossel", rede: "Instagram", dataPublicacao: new Date().toISOString().slice(0, 10), roteiro: "5 dicas", statusConteudo: "ideia", status: "a_fazer", checklist: [] }); });
+  await page.evaluate(async () => { const a = await import("/studio/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
   await expect(page.locator(".modal").last()).toContainText("o cliente aprova o tema");
   const link = await page.locator(".modal input[readonly]").inputValue();
   expect(await page.evaluate(() => window.__store["espacos/hyper/tarefas"].id1.statusConteudo)).toBe("ideia");
@@ -1518,9 +1533,9 @@ test("aprovação de tema: ideia aprovada pelo link vai para a produção", asyn
 
 test("importar briefing dentro da marca: escolhe o bloco certo, converte datas e grava o escopo no cliente", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/config");
+  await page.goto("/studio/#/config");
   await expect(page.locator("#conteudo")).not.toContainText("Importar arquivo");
-  await page.goto("/#/clientes/loja");
+  await page.goto("/studio/#/clientes/loja");
   await page.getByRole("tab", { name: "Marca" }).click();
   await page.getByRole("button", { name: "Importar briefing (JSON)" }).click();
   const json = { tipo: "marcas-hyper", marcas: [
@@ -1549,8 +1564,8 @@ test("criativos: o post guarda os ids e abre só os dele; posts antigos são ind
     antigo: { titulo: "Post antigo", tipo: "Conteúdo", clienteId: "loja", statusConteudo: "producao", status: "andamento", dataPublicacao: dia(4), qtdArtes: 1, checklist: [] }
   } } });
   const r = await page.evaluate(async () => {
-    const a = await import("/js/arquivos.js");
-    const db = await import("/js/db.js");
+    const a = await import("/studio/js/arquivos.js");
+    const db = await import("/studio/js/db.js");
     const img = "data:image/png;base64,iVBORw0KGgo=";
     await a.salvarArte("loja", "p1", img, { nome: "um-a" });
     await a.salvarArte("loja", "p1", img, { nome: "um-b" });
@@ -1608,11 +1623,11 @@ test("tráfego: sem aviso no Hoje (Beta), atraso no cartão e números da Meta n
       actions: [{ action_type: "lead", value: "50" }, { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "20" }] };
     return route.fulfill({ json: { data: [{ [campo]: valores[campo] }] } });
   });
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   await expect(page.locator("#conteudo")).toContainText("Hoje");
   await expect(page.locator(".faixa-alerta", { hasText: "tráfego" })).toHaveCount(0); // aviso desligado enquanto o Tráfego está em Beta
 
-  await page.goto("/#/trafego");
+  await page.goto("/studio/#/trafego");
   await expect(page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".ultima-manutencao.alerta")).toHaveText("Última manutenção: " + dia(-20).slice(8, 10) + "/" + dia(-20).slice(5, 7) + " (20 dia(s))");
   const numeros = page.locator(".cartao-cliente", { hasText: "Loja Exemplo" }).locator(".numeros-anuncios");
   await expect(numeros).toContainText("R$ 1.000,00");
@@ -1632,7 +1647,7 @@ test("tráfego: sem aviso no Hoje (Beta), atraso no cartão e números da Meta n
   await page.locator(".modal button[type=submit]").click();
   await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/manutencoes"]).find((m) => m.acoes === "Pausei o carrossel antigo")?.numeros?.campanhas?.length)).toBe(2);
 
-  await page.goto("/#/relatorios/loja");
+  await page.goto("/studio/#/relatorios/loja");
   await expect(page.locator("#conteudo h2", { hasText: "Anúncios da Meta" })).toHaveCount(1);
   await expect(page.locator(".numeros-anuncios").first()).toContainText("Leads");
   // Campanhas e criativos: tabela com comparação, criativos com miniatura e selos
@@ -1677,7 +1692,7 @@ test("excluir um post pelo Produzir semana tira do card e do calendário, mesmo 
     // cópia antiga do mesmo post na lixeira (ele foi excluído e voltou com o mesmo id)
     lixeira: { "tarefas__pA": { colecao: "tarefas", idOriginal: "pA", dados: { titulo: "Post que caiu" }, clienteId: "loja", titulo: "Post que caiu", excluidoEm: 1, excluidoPorUid: "x" } }
   } });
-  await page.goto("/#/tarefas");
+  await page.goto("/studio/#/tarefas");
   await page.locator(".visoes-tarefas").getByRole("tab", { name: /Quadro/ }).click();
   await page.locator(".cartao-tarefa", { hasText: "Produzir semana" }).click();
   await expect(page.locator(".checklist-producao li")).toHaveCount(2);
@@ -1693,7 +1708,7 @@ test("excluir um post pelo Produzir semana tira do card e do calendário, mesmo 
   await expect.poll(() => page.evaluate(() => !!window.__store["espacos/hyper/tarefas"].pA)).toBe(true);
   await expect.poll(() => page.evaluate(() => Object.keys(window.__store["espacos/hyper/lixeira"]).filter((k) => k.startsWith("tarefas__pA")))).toEqual(["tarefas__pA"]);
   // No calendário (no mês do post), excluir de novo também tira de lá
-  await page.goto(`/#/calendario/loja/${dia(3).slice(0, 7)}`);
+  await page.goto(`/studio/#/calendario/loja/${dia(3).slice(0, 7)}`);
   await page.locator(".chip-conteudo", { hasText: "Post que caiu" }).first().click();
   await page.locator(".modal").last().getByRole("button", { name: "Excluir" }).click();
   await page.locator(".modal").last().getByRole("button", { name: "Confirmar" }).click();
@@ -1705,7 +1720,7 @@ test("Hoje: quadros Atrasadas, Hoje (para hoje | concluídas), Próximos 7 dias 
   await abrir(page, { membros: {
     hyper: { nome: "Hyper", email: "hyper@x.com", papel: "admin", permissoes: [], status: "ativo" },
     novo: { nome: "Pessoa Nova", email: "nova@x.com", papel: "basico", permissoes: [], status: "pendente" } } });
-  await page.goto("/#/hoje");
+  await page.goto("/studio/#/hoje");
   const numeros = page.locator(".resumo > .numero");
   await expect(numeros).toHaveCount(4);
   await expect(page.locator(".numero-duplo")).toContainText("Para hoje");
@@ -1725,14 +1740,14 @@ test("carrossel: criativos na ordem do post (com setas para reordenar) e todos n
   const hoje = new Date().toISOString().slice(0, 10);
   // três imagens diferentes (cores distintas), anexadas em ordem
   await page.evaluate(async ({ hoje, cores }) => {
-    const db = await import("/js/db.js"); const a = await import("/js/arquivos.js");
+    const db = await import("/studio/js/db.js"); const a = await import("/studio/js/arquivos.js");
     await db.salvarComId("tarefas", "car", { titulo: "Carrossel da loja", tipo: "Conteúdo", clienteId: "grupo", formato: "Carrossel", rede: "Instagram", dataPublicacao: hoje, statusConteudo: "aprovacao", status: "andamento", copy: "Legenda", checklist: [] });
     await new Promise((ok) => setTimeout(ok, 200));
     const desenhar = (cor) => { const c = document.createElement("canvas"); c.width = c.height = 4; const x = c.getContext("2d"); x.fillStyle = cor; x.fillRect(0, 0, 4, 4); return c.toDataURL("image/png"); };
     for (const [i, cor] of cores.entries()) await a.salvarArte("grupo", "car", desenhar(cor), { nome: `lamina-${i + 1}` });
   }, { hoje, cores: ["#ff0000", "#00ff00", "#0000ff"] });
   // No post: na ordem anexada, numerados; a seta troca a 3ª com a 2ª
-  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); c.abrirTarefa(db.porId("tarefas", "car")); });
+  await page.evaluate(async () => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); c.abrirTarefa(db.porId("tarefas", "car")); });
   const figuras = page.locator(".modal .criativo");
   await expect(figuras).toHaveCount(3);
   expect(await figuras.locator("img").evaluateAll((l) => l.map((i) => i.alt))).toEqual(["lamina-1", "lamina-2", "lamina-3"]);
@@ -1741,7 +1756,7 @@ test("carrossel: criativos na ordem do post (com setas para reordenar) e todos n
   await expect.poll(() => figuras.locator("img").evaluateAll((l) => l.map((i) => i.alt))).toEqual(["lamina-1", "lamina-3", "lamina-2"]);
   await page.keyboard.press("Escape");
   // Link: as 3 imagens, na nova ordem
-  await page.evaluate(async () => { const a = await import("/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
+  await page.evaluate(async () => { const a = await import("/studio/js/aprovacoes.js"); await a.gerarLinkAprovacao("grupo", new Date().toISOString().slice(0, 7)); });
   const link = await page.locator(".modal input[readonly]").inputValue();
   const token = link.split("t=")[1];
   expect(await page.evaluate((t) => window.__store["espacos/hyper/aprovacoes"][t].posts.find((p) => p.id === "car").qtdArtes, token)).toBe(3);
@@ -1768,27 +1783,27 @@ test("compromisso criado por mim aparece no Hoje (Minhas) e o ajuste do cliente 
       deOutro: { titulo: "Call de outra pessoa", tipo: "Call", data: dia(2), hora: "09:00", duracao: 30, participantes: ["Outra Pessoa"], criadoPor: "Outra Pessoa" } },
     tarefas: { aj: { titulo: "Post com ajuste", tipo: "Conteúdo", clienteId: "loja", formato: "Estático", statusConteudo: "producao", status: "andamento", dataPublicacao: dia(5), prazo: dia(3), ajusteCliente: "Trocar a foto", checklist: [] } }
   } });
-  const nome = await page.evaluate(async () => (await import("/js/permissoes.js")).eu.nome);
-  await page.evaluate(async (nome) => { const db = await import("/js/db.js"); await db.atualizar("compromissos", "antigo", { criadoPor: nome }); }, nome);
-  await page.goto("/#/hoje");
+  const nome = await page.evaluate(async () => (await import("/studio/js/permissoes.js")).eu.nome);
+  await page.evaluate(async (nome) => { const db = await import("/studio/js/db.js"); await db.atualizar("compromissos", "antigo", { criadoPor: nome }); }, nome);
+  await page.goto("/studio/#/hoje");
   await page.getByRole("tab", { name: "Minhas" }).click();
   await expect(page.locator("#conteudo")).toContainText("Reunião de alinhamento"); // criei, mesmo sem estar nos participantes
   await expect(page.locator("#conteudo")).not.toContainText("Call de outra pessoa"); // "Minhas": só o que é meu
   // Novo compromisso já vem comigo como participante e guarda quem criou
-  await page.evaluate(async () => { const c = await import("/js/compromissos.js"); c.abrirCompromisso({}); });
+  await page.evaluate(async () => { const c = await import("/studio/js/compromissos.js"); c.abrirCompromisso({}); });
   await page.fill("#f-titulo", "Reunião nova");
   await page.click(".modal button[type=submit]");
   await expect.poll(() => page.evaluate(() => Object.values(window.__store["espacos/hyper/compromissos"]).find((c) => c.titulo === "Reunião nova")?.criadoPor)).toBe(nome);
   const participantes = await page.evaluate(() => Object.values(window.__store["espacos/hyper/compromissos"]).find((c) => c.titulo === "Reunião nova").participantes);
   expect(participantes).toEqual([nome]);
   // Post volta para "Em aprovação": o pedido antigo do cliente some
-  await page.evaluate(async () => { const c = await import("/js/views/componentes.js"); const db = await import("/js/db.js"); await c.mudarEtapa(db.porId("tarefas", "aj"), "aprovacao"); });
+  await page.evaluate(async () => { const c = await import("/studio/js/views/componentes.js"); const db = await import("/studio/js/db.js"); await c.mudarEtapa(db.porId("tarefas", "aj"), "aprovacao"); });
   await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/tarefas"].aj.ajusteCliente)).toBe("");
 });
 
 test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamento usa a cidade escolhida", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/financeiro");
+  await page.goto("/studio/#/financeiro");
   await page.getByRole("tab", { name: "⚙ Configurar" }).click();
   await page.getByRole("button", { name: "Colar tabela de preços" }).click();
   const tabela = [
@@ -1842,7 +1857,7 @@ test("tabela de preços: colar a tabela (categorias e duas cidades) e o orçamen
 
 test("catálogo: markdown, variações, a partir de, sob orçamento e terceiro; orçamento em duas linhas com acréscimo e margem", async ({ page }) => {
   await abrir(page);
-  await page.goto("/#/financeiro");
+  await page.goto("/studio/#/financeiro");
   await page.getByRole("tab", { name: "⚙ Configurar" }).click();
   await page.fill("#hora-referencia", "100");
   await page.getByRole("button", { name: "Colar tabela de preços" }).click();
@@ -1906,4 +1921,434 @@ test("catálogo: markdown, variações, a partir de, sob orçamento e terceiro; 
   expect(o).toMatchObject({ valorMensal: 748, acrescimo: 10, recorrente: true, tabela: "Região Y" });
   expect(o.itens[0]).toMatchObject({ variacao: "Anual", preco: 600, detalhes: ["Estratégia de campanhas", "Relatório mensal"], nota: "Verba de anúncios não inclusa." });
   expect(o.itens[2].terceiro).toBe("cliente");
+});
+
+/* ---------------- Landing page (raiz) e tela Site ---------------- */
+// A landing lê o publicado pela API REST: aqui a resposta sai do mesmo banco falso (o que o painel gravou)
+async function rotearLanding(page, site = {}) {
+  await rotearMocks(page);
+  await page.route("https://firestore.googleapis.com/**", (route) => {
+    const url = new URL(route.request().url()), doc = site[url.pathname.split("/").pop()];
+    if (!doc || !url.pathname.includes("(default)")) return route.fulfill({ status: 404, json: {} });
+    return route.fulfill({ json: { fields: Object.fromEntries(Object.entries(doc).map(([k, v]) => [k, typeof v === "string" ? { stringValue: v } : { integerValue: String(v) }])) } });
+  });
+}
+const siteNoBanco = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("fake-fs-store"))["espacos/hyper/site"] || {});
+
+test("landing: o index.html está em dia com o conteúdo padrão e não leva preço", async ({ page }) => {
+  execFileSync(process.execPath, ["ferramentas/gerar-landing.mjs", "--conferir"], { stdio: "pipe" });
+  const erros = [];
+  page.on("pageerror", (e) => erros.push(String(e)));
+  await rotearLanding(page);
+  await page.goto("/");
+  await expect(page.locator("h1")).toBeVisible();
+  await expect(page.locator(".produto")).toHaveCount(3);
+  await expect(page.locator("body")).not.toContainText("R$");
+  await expect(page.locator('a[href="/studio/"]').first()).toBeVisible();
+  const rede = (nome) => page.locator(".redes").getByRole("link", { name: nome });
+  await expect(rede("Instagram")).toHaveAttribute("href", "https://www.instagram.com/seja.hyper");
+  await expect(rede("Facebook")).toHaveAttribute("href", "https://www.facebook.com/seja.hyper");
+  await expect(rede("TikTok")).toHaveAttribute("href", "https://www.tiktok.com/@seja.hyper");
+  await expect(rede("LinkedIn")).toHaveAttribute("href", "https://www.linkedin.com/company/seja.hyper");
+  await expect(rede("WhatsApp")).toHaveAttribute("href", /^https:\/\/wa\.me\/55\d{11}\?text=/);
+  for (const nome of ["instagram", "facebook", "tiktok", "linkedin", "whatsapp"]) expect((await page.request.get(`/landing/icones/${nome}.svg`)).ok()).toBe(true);
+  await expect(page.locator(".rodape a", { hasText: "@gmail.com" })).toHaveAttribute("href", /^mailto:/);
+  await expect(page.locator(".cookies, .abrir-cookies")).toHaveCount(0); // sem medição, nada a perguntar
+  for (const largura of [360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
+  }
+  expect(erros).toEqual([]);
+});
+
+test("endereços antigos na raiz seguem para /studio (app, aprovação e proposta)", async ({ page }) => {
+  await abrir(page);
+  await page.goto("about:blank");
+  await page.goto("/#/financeiro");
+  await expect(page).toHaveURL(/\/studio\/#\/financeiro$/);
+  await page.goto("/aprovar.html?t=abc");
+  await expect(page).toHaveURL(/\/studio\/aprovar\.html\?t=abc$/);
+  await page.goto("/proposta.html?t=abc");
+  await expect(page).toHaveURL(/\/studio\/proposta\.html\?t=abc$/);
+});
+
+test("Site: edita com prévia ao vivo, publica sem levar o que está oculto e a landing mostra", async ({ page, context }) => {
+  const erros = await abrir(page);
+  await page.goto("/studio/#/site");
+  const previa = page.frameLocator(".site-moldura iframe");
+  await expect(previa.locator("h1")).toContainText("Sua empresa");
+
+  // Campanha com preço e número
+  await page.locator('[data-bloco="campanha"] .site-chave').check();
+  await page.locator('[data-bloco="campanha"] input[type="date"]').fill(dia(5));
+  const conteudo = page.locator('[data-bloco="produto:conteudo"]');
+  await conteudo.locator("> summary").click();
+  await conteudo.getByLabel("Valor", { exact: true }).fill("1234,5");
+  await expect(previa.locator("#conteudo .preco")).toContainText("R$ 1.234,50");
+  await expect(previa.locator("#conteudo .selo")).toBeVisible();
+  await expect(page.locator(".site-faltas")).toContainText("Preço de Google Meu Negócio, Landing page");
+
+  // Google oculto, com preço que não pode vazar; landing page com preço que nunca aparece
+  const google = page.locator('[data-bloco="produto:google"]');
+  await google.locator("> summary").click();
+  await google.getByLabel("Valor", { exact: true }).fill("777");
+  await google.getByLabel("Aparece no site").uncheck();
+  const lp = page.locator('[data-bloco="produto:site"]');
+  await lp.locator("> summary").click();
+  await lp.getByLabel("Valor", { exact: true }).fill("888");
+  await lp.getByLabel("Mostrar o preço").selectOption("nunca");
+  await expect(previa.locator(".produto")).toHaveCount(2);
+
+  // Tocar na prévia abre o campo certo
+  await previa.locator(".rodape span").click();
+  await page.getByLabel("WhatsApp com DDD").fill("(11) 90000-0000");
+  await page.locator('[data-bloco="privacidade"] > summary').click();
+  await page.getByLabel("Nome ou razão social").fill("Hyper Exemplo");
+  await expect(page.locator(".site-faltas")).toBeHidden();
+
+  // A tela não é refeita quando outros dados do app mudam (a prévia recarregaria)
+  await page.locator(".site-moldura iframe").evaluate((f) => { f.dataset.marca = "mesma"; });
+  await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+  await expect(page.locator(".site-moldura iframe")).toHaveAttribute("data-marca", "mesma");
+
+  await page.locator(".site-barra").getByRole("button", { name: "Publicar" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.locator(".site-situacao")).toContainText("Tudo publicado");
+  const site = await siteNoBanco(page);
+  expect(site.publicado.conteudo).not.toContain("777");
+  expect(site.publicado.conteudo).not.toContain("888");
+  expect(Object.keys(site.publicado).sort()).toEqual(["conteudo", "criadoEm", "publicadoEm"]);
+  expect(site.rascunho.conteudo).toContain("777");
+
+  // Visitante
+  const visita = await context.newPage();
+  await rotearLanding(visita, site);
+  await visita.goto("/");
+  await expect(visita.locator("#conteudo .preco")).toContainText("1.234");
+  await expect(visita.locator("#google")).toHaveCount(0);
+  await expect(visita.locator("#conteudo .botao")).toHaveAttribute("href", /^https:\/\/wa\.me\/5511900000000\?text=Oi/);
+
+  // Rascunho novo, descartar e versões
+  await page.locator('[data-bloco="topo"] > summary').click();
+  await page.locator('[data-bloco="topo"]').getByLabel("Título").fill("<b>Outro</b> título");
+  await expect(previa.locator("h1")).toHaveText("<b>Outro</b> título");
+  await expect(page.locator(".site-situacao")).toContainText("Mudanças não publicadas");
+  await page.getByRole("button", { name: "Descartar rascunho" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Confirmar" }).click();
+  await expect(previa.locator("h1")).toContainText("Sua empresa");
+  await expect(page.locator('[data-bloco="produto:google"] summary')).toContainText("777");
+  await page.getByRole("button", { name: "Versões" }).click();
+  await expect(page.locator(".modal .linha-tabela")).toHaveCount(1);
+  expect(erros).toEqual([]);
+});
+
+test("Site: serviço novo com imagem enviada, ordem e campanha vencida", async ({ page, context }) => {
+  const erros = await abrir(page);
+  await page.goto("/studio/#/site");
+  const previa = page.frameLocator(".site-moldura iframe");
+  await page.getByRole("button", { name: "+ Novo serviço em destaque" }).click();
+  const novo = page.locator('[data-bloco="produto:servico"]');
+  await novo.getByLabel("Nome do serviço").fill("Serviço Exemplo");
+  await novo.getByLabel("Título", { exact: true }).fill("Título exemplo");
+  await novo.getByLabel("Valor", { exact: true }).fill("50");
+  const png = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 1600; c.height = 800; const x = c.getContext("2d"); x.fillStyle = "red"; x.fillRect(0, 0, 1600, 800); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+  await novo.locator('input[type="file"]').setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: png });
+  await expect(previa.locator("#servico.img-foto .dentro > img")).toHaveAttribute("src", /^data:image\/webp/);
+  for (const n of [4, 3, 2]) await page.getByRole("button", { name: `Subir serviço em destaque ${n}` }).click();
+  await expect(previa.locator(".produto").first()).toHaveAttribute("id", "servico");
+
+  // Campanha vencida: volta sozinha para os títulos permanentes
+  await page.locator('[data-bloco="campanha"] .site-chave').check();
+  await page.locator('[data-bloco="campanha"] input[type="date"]').fill(dia(-2));
+  await expect(page.locator(".site-faltas")).toContainText("A campanha já terminou");
+  await expect(previa.locator("#conteudo h2")).toContainText("já está planejado");
+
+  await expect(page.locator(".site-situacao")).toContainText("Rascunho salvo");
+  await page.locator(".site-barra").getByRole("button", { name: "Publicar" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.locator(".site-situacao")).toContainText("Tudo publicado");
+  const visita = await context.newPage();
+  await rotearLanding(visita, await siteNoBanco(page));
+  await visita.goto("/");
+  await expect(visita.locator("#servico .dentro > img")).toHaveAttribute("src", /^data:image\/webp/);
+  await expect(visita.locator("#servico .preco")).toContainText("50");
+  expect(erros).toEqual([]);
+});
+
+test("Site: só administrador vê a tela", async ({ page }) => {
+  await abrir(page, { usuario: { uid: "ana", email: "ana@x.com", displayName: "Ana" }, membros: { ana: { nome: "Ana", email: "ana@x.com", papel: "basico", permissoes: ["conteudo"], status: "ativo" } } });
+  await page.goto("/studio/#/site");
+  await expect(page.locator(".tela-site")).toHaveCount(0);
+  await expect(page.locator("#menu")).not.toContainText("Site");
+});
+
+test("Instagram da Hyper: o endereço antigo salvo no rodapé das propostas é trocado e o resto fica igual", async ({ page }) => {
+  await abrir(page, { extra: { config: { comercial: { contratada: { nome: "Hyper Exemplo", instagram: "@hyper.estrategiadigital", cidade: "Cidade Exemplo" }, reserva: 10 } } } });
+  await expect.poll(() => page.evaluate(() => window.__store["espacos/hyper/config"].comercial.contratada)).toEqual({ nome: "Hyper Exemplo", instagram: "@seja.hyper", cidade: "Cidade Exemplo" });
+  expect(await page.evaluate(() => window.__store["espacos/hyper/config"].comercial.reserva)).toBe(10);
+});
+
+test("WhatsApp da landing: cada botão leva a mensagem do serviço dele", async ({ page }) => {
+  await rotearLanding(page);
+  await page.goto("/");
+  const mensagem = async (alvo) => new URL(await page.locator(alvo).getAttribute("href")).searchParams.get("text");
+  expect(await mensagem("#conteudo .botao")).toContain("pacote de conteúdo");
+  expect(await mensagem("#google .botao")).toContain("Google Meu Negócio com QR Code");
+  expect(await mensagem("#site .botao")).toContain("landing page personalizada");
+  expect(await mensagem('.servico:has-text("Tráfego pago")')).toContain("tráfego pago");
+  for (const a of [".fixo a", ".chamada .botao", '[data-edita="final"] .botao']) expect(await mensagem(a)).toContain("quero conversar sobre a minha empresa");
+});
+
+test("formulário da landing: confere os campos, grava o lead com a origem e ele aparece em Leads", async ({ page, context }) => {
+  await rotearLanding(page);
+  const fichas = [];
+  let respostas = [409, 200]; // a primeira vaga do minuto está ocupada
+  await page.route("https://firestore.googleapis.com/**/leads?**", (route) => {
+    const status = respostas.shift() ?? 200;
+    if (status === 200) fichas.push({ id: new URL(route.request().url()).searchParams.get("documentId"), campos: route.request().postDataJSON().fields });
+    return route.fulfill({ status, json: {} });
+  });
+  await page.goto("/?utm_source=instagram&utm_campaign=fim-de-ano");
+  await page.locator("#site .me-chama").click();
+  const ficha = page.locator("form.ficha");
+  await expect(ficha.locator("select")).toHaveValue("Landing page");
+  await ficha.getByRole("button").click();
+  await expect(ficha.locator(".erro")).toHaveText("Escreva o seu nome.");
+  await ficha.getByLabel("Seu nome").fill("Pessoa Exemplo");
+  await ficha.getByLabel("WhatsApp com DDD").fill("9000");
+  await ficha.getByRole("button").click();
+  await expect(ficha.locator(".erro")).toContainText("DDD");
+  await ficha.getByLabel("WhatsApp com DDD").fill("(11) 90000-0000");
+  await ficha.getByLabel("Conte um pouco").fill("=Quero um site");
+  await ficha.getByRole("button").click();
+  await expect(page.locator(".ficha.ok")).toContainText("Recebemos o seu contato");
+  const conversa = new URL(await page.locator(".ficha.ok a").getAttribute("href")).searchParams.get("text");
+  expect(conversa).toContain("Sou Pessoa Exemplo");
+  expect(conversa).toContain("Landing page");
+  expect(fichas).toHaveLength(1);
+  expect(fichas[0].id).toMatch(/^\d{8}-\d$/);
+  const lead = Object.fromEntries(Object.entries(fichas[0].campos).map(([k, v]) => { const [[tipo, x]] = Object.entries(v); return [k, tipo === "integerValue" ? Number(x) : x]; }));
+  expect(Object.keys(lead).sort()).toEqual(["aparelho", "avisado", "campanha", "criadoEm", "interesse", "mensagem", "nome", "origem", "status", "whatsapp"]);
+  expect(lead).toMatchObject({ origem: "instagram", campanha: "fim-de-ano", interesse: "Landing page", status: "novo", avisado: false });
+
+  // No Studio: menu, pendências, conversa pronta, orçamento e planilha
+  const studio = await context.newPage();
+  const erros = await abrir(studio, { extra: { leads: { [fichas[0].id]: lead } } });
+  await expect(studio.locator("#menu > a", { hasText: "Leads" }).locator(".menu-contador")).toHaveText("1");
+  await expect(studio.locator(".numero-pendencias")).toContainText("1 lead(s) novo(s)");
+  await studio.goto("/studio/#/leads");
+  const cartao = studio.locator(".lead");
+  await expect(cartao).toContainText("Instagram");
+  expect(new URL(await cartao.getByRole("link", { name: /Chamar/ }).getAttribute("href")).searchParams.get("text")).toContain("Oi, Pessoa! Aqui é da Hyper.");
+  const [planilha] = await Promise.all([studio.waitForEvent("download"), studio.getByRole("button", { name: "Baixar planilha" }).click()]);
+  expect(readFileSync(await planilha.path(), "utf8")).toContain('"\'=Quero um site"');
+  await cartao.getByRole("button", { name: "Fazer orçamento" }).click();
+  await expect(studio.locator(".modal").getByPlaceholder("Nome da empresa ou pessoa")).toHaveValue("Pessoa Exemplo");
+  await studio.keyboard.press("Escape");
+  await studio.goto("/studio/#/hoje");
+  await studio.goto("/studio/#/leads");
+  await cartao.locator("select").selectOption("cliente");
+  await expect(cartao.getByRole("button", { name: "Cadastrar cliente" })).toBeVisible();
+  await expect(studio.locator("#menu > a", { hasText: "Leads" }).locator(".menu-contador")).toHaveCount(0);
+  expect(erros).toEqual([]);
+});
+
+test("formulário da landing: se não der para gravar, oferece o WhatsApp sem perder o que foi escrito", async ({ page }) => {
+  await rotearLanding(page);
+  await page.route("https://firestore.googleapis.com/**/leads?**", (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto("/");
+  const ficha = page.locator("form.ficha");
+  await ficha.getByLabel("Seu nome").fill("Pessoa Exemplo");
+  await ficha.getByLabel("WhatsApp com DDD").fill("11900000000");
+  await ficha.getByRole("button").click();
+  await expect(ficha.locator(".erro a")).toHaveAttribute("href", /^https:\/\/wa\.me\/55\d+\?text=/);
+  await expect(ficha.getByLabel("Seu nome")).toHaveValue("Pessoa Exemplo");
+});
+
+test("cookies: nada é medido antes do aceite, recusar vale e dá para mudar de ideia", async ({ page }) => {
+  const { PADRAO } = await import("../public/landing/conteudo.js");
+  const conteudo = JSON.stringify({ ...PADRAO, rastreio: { pixel: "1234567890", google: "G-EXEMPLO1" }, privacidade: { responsavel: "Hyper <Exemplo>", documento: "" } });
+  await rotearLanding(page, { publicado: { conteudo } });
+  const medidos = [];
+  for (const site of ["https://connect.facebook.net/**", "https://www.googletagmanager.com/**"])
+    await page.route(site, (route) => { medidos.push(new URL(route.request().url()).host); return route.fulfill({ contentType: "text/javascript", body: "" }); });
+  await page.goto("/");
+  await expect(page.locator(".cookies")).toBeVisible();
+  expect(medidos).toEqual([]);
+  await page.getByRole("button", { name: "Recusar" }).click();
+  await page.reload();
+  await expect(page.locator(".abrir-cookies")).toBeVisible();
+  await expect(page.locator(".cookies")).toHaveCount(0);
+  expect(medidos).toEqual([]);
+  await page.locator(".abrir-cookies").click();
+  await page.getByRole("button", { name: "Aceitar" }).click();
+  await expect.poll(() => [...medidos].sort()).toEqual(["connect.facebook.net", "www.googletagmanager.com"]);
+  await page.goto("/privacidade/");
+  await expect(page.locator(".politica")).toContainText("Pixel da Meta");
+  await expect(page.locator(".politica")).toContainText("Hyper <Exemplo>");
+});
+
+test("política de privacidade: abre pela landing e cabe no celular", async ({ page }) => {
+  await rotearLanding(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.locator(".ficha small a").click();
+  await expect(page.locator("h1")).toHaveText("Política de privacidade");
+  await expect(page.locator(".politica")).toContainText("Não usamos cookies de anúncios");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+/* ---------------- Melhorias de uso (dezembro de 2026) ---------------- */
+test("janela com texto não salvo pergunta antes de fechar (Esc, fora, ✕ e Cancelar)", async ({ page }) => {
+  const erros = await abrir(page);
+  const copia = () => page.evaluate(() => window.__store["espacos/hyper/tarefas"].p1.copy);
+  await page.goto("/studio/#/tarefa/p1");
+  const janela = page.locator(".modal").first();
+  await expect(janela).toBeVisible();
+  await page.keyboard.press("Escape"); // nada mexido: fecha direto
+  await expect(page.locator(".modal")).toHaveCount(0);
+  await page.goto("/studio/#/tarefa/p1");
+  await abaPost(page, "Texto");
+  await page.fill("#f-copy", "Texto que não pode se perder");
+  const continuar = page.getByRole("button", { name: "Continuar editando" });
+  for (const tentar of [() => page.keyboard.press("Escape"), () => page.mouse.click(5, 300), () => janela.getByRole("button", { name: "Fechar" }).click(), () => janela.getByRole("button", { name: "Cancelar" }).click()]) {
+    await tentar();
+    await continuar.click();
+    await expect(page.locator("#f-copy")).toHaveValue("Texto que não pode se perder");
+  }
+  await janela.getByRole("button", { name: "Salvar" }).click(); // salvar não pergunta
+  await expect(page.locator(".modal")).toHaveCount(0);
+  expect(await copia()).toBe("Texto que não pode se perder");
+  await page.goto("/studio/#/hoje");
+  await page.goto("/studio/#/tarefa/p1");
+  await abaPost(page, "Texto");
+  await page.fill("#f-copy", "Rascunho");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Fechar sem salvar" }).click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+  expect(await copia()).toBe("Texto que não pode se perder");
+  expect(erros).toEqual([]);
+});
+
+test("post em três abas: campo obrigatório vazio leva para a aba dele; tarefa comum não tem abas", async ({ page }) => {
+  await abrir(page);
+  await page.goto("/studio/#/tarefa/p1");
+  await page.fill("#f-titulo", "");
+  await abaPost(page, "Tarefa");
+  await expect(page.locator("#f-titulo")).toBeHidden();
+  await page.locator(".modal").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.locator("#f-titulo")).toBeVisible();
+  await page.fill("#f-titulo", "Com título");
+  await page.locator(".modal").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+  await page.goto("/studio/#/hoje");
+  await page.goto("/studio/#/tarefa/t1");
+  await expect(page.locator("#f-prazo")).toBeVisible();
+  await expect(page.locator(".abas-form")).toBeHidden();
+});
+
+test("mudar o nome em Minha conta leva junto tarefas, compromissos, rotinas e o arquivo", async ({ page }) => {
+  const membros = { hyper: { nome: "Nome Antigo", email: "hyper@exemplo.com", papel: "admin", status: "ativo" }, bia: { nome: "Bia Exemplo", email: "bia@exemplo.com", papel: "basico", permissoes: ["conteudo"], status: "ativo" } };
+  const erros = await abrir(page, { membros, extra: {
+    tarefas: { m1: { titulo: "Minha", tipo: "Outro", status: "a_fazer", prazo: dia(0), responsavel: "Nome Antigo", checklist: [] }, m2: { titulo: "Da Bia", tipo: "Outro", status: "a_fazer", prazo: dia(0), responsavel: "Bia Exemplo", checklist: [] } },
+    tarefasArquivo: { a1: { titulo: "Velha", tipo: "Outro", status: "concluido", responsavel: "Nome Antigo" } },
+    compromissos: { c1: { titulo: "Reunião", data: dia(1), participantes: ["Nome Antigo", "Bia Exemplo"], criadoPor: "Nome Antigo" } },
+    recorrencias: { r1: { titulo: "Rotina", modelo: "livre", frequencia: "mensal", diaMes: 28, responsavel: "Nome Antigo", ativa: false } }
+  } });
+  await page.goto("/studio/#/conta");
+  await page.fill("#conta-nome", "Bia Exemplo");
+  await page.getByRole("button", { name: "Salvar nome" }).click();
+  await expect(page.locator(".aviso").last()).toContainText("Já existe alguém");
+  await page.fill("#conta-nome", "Nome Novo");
+  await page.getByRole("button", { name: "Salvar nome" }).click();
+  await expect(page.locator(".aviso").last()).toContainText("Nome salvo.");
+  const s = await page.evaluate(() => window.__store);
+  expect(s[`${E}/tarefas`].m1.responsavel).toBe("Nome Novo");
+  expect(s[`${E}/tarefas`].m2.responsavel).toBe("Bia Exemplo");
+  expect(s[`${E}/tarefasArquivo`].a1.responsavel).toBe("Nome Novo");
+  expect(s[`${E}/compromissos`].c1).toMatchObject({ participantes: ["Nome Novo", "Bia Exemplo"], criadoPor: "Nome Novo", titulo: "Reunião" });
+  expect(s[`${E}/recorrencias`].r1.responsavel).toBe("Nome Novo");
+  expect(s[`${E}/membros`].hyper).toMatchObject({ nome: "Nome Novo", papel: "admin", email: "hyper@exemplo.com" });
+  await page.goto("/studio/#/hoje");
+  await page.getByRole("tab", { name: "Minhas" }).click();
+  await expect(page.locator("#conteudo")).toContainText("Minha");
+  await expect(page.locator("#conteudo")).not.toContainText("Da Bia");
+  expect(erros).toEqual([]);
+});
+
+test("Hoje já conta a mensalidade do mês sem abrir o Financeiro; no celular, as partes começam fechadas", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await abrir(page);
+  await expect.poll(() => page.evaluate((m) => window.__store["espacos/hyper/financeiro"]?.[`mens-grupo-${m}`]?.valor, MES)).toBe(2000);
+  const receber = page.locator("details.parte-hoje", { hasText: "A receber este mês" });
+  await expect(receber).not.toHaveAttribute("open");
+  await receber.locator("summary").click();
+  await expect(receber).toContainText("2.000,00");
+  await page.reload();
+  await expect(receber).toHaveAttribute("open"); // a escolha fica
+});
+
+test("portal: revisão com a legenda editada vira aprovação com sugestão e a equipe decide em Pendências", async ({ page, context }) => {
+  const membros = { cli: { nome: "Cliente Exemplo", email: "cli@exemplo.com", papel: "cliente", acessoClientes: "alguns", clientes: ["loja"], status: "ativo" }, hyper: { nome: "Hyper Exemplo", email: "hyper@exemplo.com", papel: "admin", status: "ativo" } };
+  await abrir(page, { usuario: { uid: "cli", email: "cli@exemplo.com", displayName: "Cliente Exemplo" }, membros, extra: { tarefas: {
+    pa: { titulo: "Post para aprovar", tipo: "Conteúdo", clienteId: "loja", status: "andamento", statusConteudo: "aprovacao", formato: "Estático", rede: "Instagram", dataPublicacao: dia(3), copy: "Legenda da equipe", checklist: [] } } }, semMenu: true });
+  await page.locator(".portal-post", { hasText: "Post para aprovar" }).getByRole("button", { name: "Pedir revisão" }).click();
+  await page.getByRole("button", { name: "Enviar revisão" }).click();
+  await expect(page.locator(".aviso").last()).toContainText("edite a legenda");
+  await page.fill("#f-legenda", "Legenda do cliente");
+  await page.getByRole("button", { name: "Enviar revisão" }).click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+  const post = await page.evaluate(() => JSON.parse(localStorage.getItem("fake-fs-store"))["espacos/hyper/tarefas"].pa);
+  expect(post).toMatchObject({ statusConteudo: "aprovado", copy: "Legenda da equipe", respostaCliente: { status: "aprovado", copyNova: "Legenda do cliente", nome: "Cliente Exemplo" } });
+  // Nem leads nem o site aparecem para o cliente
+  for (const rota of ["leads", "site"]) { await page.goto(`/studio/#/${rota}`); await expect(page.locator(".leads, .tela-site")).toHaveCount(0); }
+  await expect(page.locator("#menu")).not.toContainText("Leads");
+  const equipe = await context.newPage();
+  await abrir(equipe);
+  await equipe.locator(".numero-pendencias").click();
+  await expect(equipe.locator(".comparar-legendas")).toContainText("Legenda do cliente");
+  await equipe.getByRole("button", { name: "Usar a do cliente" }).click();
+  await expect.poll(() => equipe.evaluate(() => window.__store["espacos/hyper/tarefas"].pa.copy)).toBe("Legenda do cliente");
+});
+
+test("Site: clientes e a pessoa vêm do Studio, viram logo ou citação, e nada vai ao ar sem publicar", async ({ page, context }) => {
+  const ponto = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const membros = { hyper: { nome: "Pessoa Exemplo", email: "hyper@exemplo.com", papel: "admin", status: "ativo", foto: ponto } };
+  const erros = await abrir(page, { membros, extra: { clientes: { loja: { nome: "Loja Exemplo", ativo: true, cor: "#C98A00", logo: ponto }, grupo: { nome: "Grupo Exemplo", ativo: true, cor: "#16626A" } } } });
+  await page.goto("/studio/#/site");
+  const previa = page.frameLocator(".site-moldura iframe");
+  await expect(previa.locator("h1")).toBeVisible();
+  await expect(previa.locator("#clientes")).toHaveCount(0);
+  await page.locator('[data-bloco="clientes"] > summary').click();
+  await page.getByRole("button", { name: "Escolher dos clientes do Studio" }).click();
+  const escolha = page.locator(".site-escolha label");
+  await expect(escolha.first()).toContainText("Loja Exemplo"); // com logo vem primeiro
+  await expect(escolha.first()).toContainText("confirme antes");
+  await escolha.first().locator("input").check();
+  await page.getByRole("button", { name: "Pôr na página" }).click();
+  await expect(previa.locator("#clientes .logos li")).toContainText("Loja Exemplo");
+  await expect(previa.locator("#clientes .logos img")).toHaveAttribute("src", /^data:image/);
+  await page.getByLabel("Depoimento (palavras do cliente)").fill("Frase de exemplo.");
+  await page.getByLabel("Quem disse").fill("Pessoa Cliente");
+  await expect(previa.locator("#clientes blockquote")).toHaveText("Frase de exemplo.");
+  await expect(previa.locator("#clientes .logos")).toHaveCount(0);
+  await page.locator('[data-bloco="sobre"] > summary').click();
+  await page.getByRole("button", { name: "Usar o meu perfil do Studio" }).click();
+  await page.locator(".site-escolha button", { hasText: "Pessoa Exemplo" }).click();
+  await expect(previa.locator(".pessoa")).toContainText("Pessoa Exemplo");
+  await expect(previa.locator(".pessoa img")).toHaveAttribute("src", /^data:image/);
+  await expect(page.locator(".site-situacao")).toContainText("Rascunho salvo");
+  expect((await siteNoBanco(page)).publicado).toBeUndefined();
+  await page.locator(".site-barra").getByRole("button", { name: "Publicar" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.locator(".site-situacao")).toContainText("Tudo publicado");
+  const site = await siteNoBanco(page);
+  for (const id of JSON.parse(site.rascunho.conteudo).clientes.itens.map((i) => i.imagem)) expect(site[id]?.dados).toMatch(/^data:image/); // a faxina não apaga as usadas
+  const visita = await context.newPage();
+  await rotearLanding(visita, site);
+  await visita.goto("/");
+  await expect(visita.locator("#clientes figcaption img")).toHaveAttribute("src", /^data:image/);
+  await visita.setViewportSize({ width: 360, height: 740 });
+  expect(await visita.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(erros).toEqual([]);
 });

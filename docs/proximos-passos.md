@@ -14,7 +14,7 @@ O repositório é público: nada de nomes de clientes, valores ou dados internos
 
 ## Fila curta
 
-- **Portal do cliente (logado) igual ao link:** no link de aprovação a pessoa já edita a legenda na revisão (26/11/2026). No portal ("Início para aprovar") ainda é só "Pedir ajuste" com comentário. Para editar ali, a regra de `tarefas` do cliente precisa aceitar `copy` (com cuidado: só em post "Em aprovação") ou a resposta passar por um campo próprio, como no link.
+- **Espaço por agência:** hoje tudo fica em `espacos/hyper`. Para outras agências usarem o Studio, cada uma precisa do próprio espaço, regras e cobrança. O Matheus deixou para outra hora (16/12/2026).
 
 ## Catálogo 2027 (o que ficou para depois)
 
@@ -53,13 +53,20 @@ Saíram em 11/2026 para o app ficar enxuto. Não trazer de volta sem pedido.
 
 ## Pendências de configuração (fora do código)
 
+- Domínio `sejahyper.com.br`: conectar no Hosting, autorizar no Authentication e na Meta, e salvar de novo os e-mails automáticos em Ajustes (passos no README).
+
 - Dar à conta de serviço do GitHub os papéis "Administrador do Firebase Rules" e "Consumidor do Service Usage", para o deploy publicar as regras sozinho (hoje as regras são coladas no console).
 - Confirmar qual banco do Firestore está em uso (`(default)` aparece em Ajustes → Backup).
-- Atualizar o Apps Script com a versão de `docs/email/Codigo.gs` quando ele mudar (última mudança: 25/11/2026, backup com as campanhas).
+- Atualizar o Apps Script com a versão de `docs/email/Codigo.gs` quando ele mudar (última mudança: 16/12/2026, aviso de lead novo por e-mail).
 - Contrato 2027: validar a minuta com um advogado de contratos empresariais (rescisão flexível, renovação sem automático, portfólio por autorização, anexos por serviço). Se o modelo foi salvo antes em Financeiro → Configurar, clicar "Voltar ao padrão" para usar o novo. Colar as regras novas (cópias assinadas não mudam).
 - Meta: `ads_read` na configuração do Login para Empresas (feito pelo Matheus em 26/11/2026).
 
 ## Feito
+
+- 16/12/2026 (check-up): janelas com texto perguntam antes de fechar; post em abas (Post, Texto, Tarefa); mudar o nome em Minha conta leva junto tarefas, compromissos e rotinas; mensalidades do mês criadas ao abrir o app; Hoje curto, alvos e letras maiores no celular; portal com legenda editável na revisão (regra nova de `respostaCliente`: colar no console); landing com clientes, depoimentos e quem faz, puxados do Studio.
+
+- 16/12/2026: formulário de contato na landing e tela Leads no Studio (precisa colar o `docs/email/Codigo.gs` novo no Apps Script para o aviso por e-mail).
+- 16/12/2026: landing page da Hyper na raiz, Hyper Studio em `/studio` (endereços antigos redirecionam) e tela Site em Administração para editar a landing.
 
 - 14/12/2026: juntar semanas no Produzir semana (férias) e "+ Novo → Material para aprovação" (link com posts do app e material feito fora).
 

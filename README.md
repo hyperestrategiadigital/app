@@ -1,6 +1,6 @@
 # Hyper Studio
 
-O Hyper Studio é a central de trabalho da Hyper Estratégia Digital, e no futuro também dos clientes: tarefas, clientes, calendário de conteúdo, tráfego pago e financeiro. Roda no Firebase (projeto `hyper-9e023`) e está publicado em https://hyper-9e023.web.app.
+O Hyper Studio é a central de trabalho da Hyper Marketing Digital, e no futuro também dos clientes: tarefas, clientes, calendário de conteúdo, tráfego pago e financeiro. Roda no Firebase (projeto `hyper-9e023`) e fica em https://sejahyper.com.br/studio (a raiz do domínio é a landing page; https://hyper-9e023.web.app continua funcionando).
 
 ## Telas
 
@@ -20,8 +20,10 @@ Menu: **Hoje, Tarefas (com Calendário), Clientes, Tráfego pago, Financeiro, Re
 | Relatórios | Por cliente ou geral, por mês ou período: posts publicados, outras entregas, manutenções, reuniões e, para quem tem o financeiro, valores. Com um cliente escolhido (`#/relatorios/<cliente>`), mostra os resultados do Instagram e do Facebook (num grupo, por marca). Exporta PDF. Meses antigos leem o arquivo de tarefas |
 | Usuários e equipe | Três tipos: **Administrador** (tudo, inclusive Financeiro), **Equipe** (áreas Conteúdo e/ou Tráfego pago, todos ou alguns clientes) e **Cliente** (portal do cliente). **+ Adicionar usuário** por e-mail (convite: a pessoa entra já liberada), pedidos de acesso e de mais acesso para qualquer administrador aprovar, áreas e **clientes que cada um pode ver**, e pessoas da equipe sem conta |
 | IA (Criar copy) | A IA na plataforma é só para a copy, e cada pessoa usa a própria IA (Claude ou ChatGPT). O botão **✨ Criar copy** (no post e no Sugerir do portal) monta um pedido completo, conforme o formato (legenda; roteiro ou, se o vídeo já foi gravado, legenda da transcrição; lâminas; stories; anúncio com variações; artigo/blog; e-mail com assunto; WhatsApp): manual da Hyper, identidade da marca (diretrizes marcadas com [Formato] só no formato delas), exemplos, campanha, o post (com datas comemorativas e o objetivo), regras do formato e da rede. A pessoa cola na IA e cola a resposta de volta: o app distribui legenda e roteiro/texto da arte. O app não chama nenhuma IA nem gera imagem. Na aba Marca: **medidor** da ficha e o que os clientes pediram para ajustar (vira regra sempre, só num formato ou só na campanha). Em Ajustes: **Manual de escrita da Hyper** |
-| Portal do cliente | Quem tem acesso de **cliente** (de um cliente ou só de algumas marcas) vê um Hyper Studio simplificado: **Início** (posts para aprovar com imagem e legenda, "Aprovar" e "Pedir ajuste", próximas publicações; pelo link de aprovação as ideias chegam como **tema para aprovar** e, aprovadas, vão para a produção), **Calendário**, **Marca** (identidade e redes, só leitura), **Resultados** e **Sugerir um post** (entra como ideia; "✨ Criar copy" usa o tom de voz da marca). Não vê tarefas internas, outros clientes, valores nem a equipe |
+| Portal do cliente | Quem tem acesso de **cliente** (de um cliente ou só de algumas marcas) vê um Hyper Studio simplificado: **Início** (posts para aprovar com imagem e legenda, "Aprovar" e "Pedir revisão", com a legenda editável, próximas publicações; pelo link de aprovação as ideias chegam como **tema para aprovar** e, aprovadas, vão para a produção), **Calendário**, **Marca** (identidade e redes, só leitura), **Resultados** e **Sugerir um post** (entra como ideia; "✨ Criar copy" usa o tom de voz da marca). Não vê tarefas internas, outros clientes, valores nem a equipe |
 | Minha conta | Clique no seu nome no menu: foto, nome, seu acesso, pedir mais acesso (áreas ou clientes) e suas conexões (Google Agenda) |
+| Leads | Contatos do formulário da landing page, com interesse, origem (Instagram, Google, `utm_source`/`utm_campaign` do link) e situação. Conversa no WhatsApp com mensagem pronta, orçamento e cadastro de cliente a partir do lead, anotações e planilha. Lead novo aparece em Pendências e no menu, e vai por e-mail aos administradores em até 5 minutos (script `docs/email/Codigo.gs` atualizado). Também dá para anotar leads à mão (administrador) |
+| Site | Administração → Site: edita a landing page da raiz do domínio com prévia ao vivo (celular e computador; tocar num trecho abre o campo dele). Serviços em destaque (criar, duplicar, ordenar, ocultar, preço, foto, cor, mensagem do WhatsApp), campanha com data para terminar, outros serviços, dúvidas, textos e contato. O rascunho salva sozinho; nada vai ao ar sem Publicar, e as últimas versões ficam guardadas (administrador). Clientes, depoimentos e a foto de quem faz podem ser puxados do Studio: só o nome e a logo vão para a página, depois de publicar |
 | Lixeira | O que foi excluído nos últimos 30 dias, com restaurar (administrador) |
 | Ajustes | E-mails e automações (resumo diário, backup semanal), relatórios da Meta (App ID), manual de escrita, menus e listas, modelos de checklist, erros recentes e, por último, backup e banco em uso. Cada quadro recolhe (o aberto é lembrado no navegador) |
 
@@ -34,18 +36,24 @@ Um cliente pode ter várias marcas com identidades diferentes (ex.: um grupo com
 ## Estrutura
 
 ```
-public/
-  index.html            login e estrutura (menu lateral + conteúdo)
-  css/style.css         identidade visual (tokens no topo) e componentes
-  js/firebase.js        configuração do Firebase
-  js/app.js             login, navegação (#/rota) e inicialização
-  js/db.js              dados em memória sincronizados com o Firestore (espacos/hyper/...), arquivo e identidade das marcas
-  js/ui.js              elementos, modais, formulários, datas e moeda
-  js/constantes.js      listas fixas (status, tipos, formatos...)
-  js/recorrencias.js    geração automática das tarefas recorrentes
-  js/comercial.js       catálogo de serviços, modelo de contrato, valores por extenso e documentos (contrato e proposta)
-  js/busca.js           busca rápida (Ctrl+K)
-  js/views/*.js         uma tela por arquivo
+public/                 raiz do domínio
+  index.html            landing page da Hyper (o conteúdo padrão já vem pronto no HTML)
+  privacidade/          política de privacidade (texto em landing/privacidade.js)
+  landing/              conteúdo padrão, montagem do HTML, leitura do publicado, estilo e imagens da landing
+  aprovar.html, proposta.html, sw.js   só levam os endereços antigos para /studio
+  studio/               o Hyper Studio (sejahyper.com.br/studio)
+    index.html            login e estrutura (menu lateral + conteúdo)
+    css/style.css         identidade visual (tokens no topo) e componentes
+    js/firebase.js        configuração do Firebase
+    js/app.js             login, navegação (#/rota) e inicialização
+    js/db.js              dados em memória sincronizados com o Firestore (espacos/hyper/...), arquivo e identidade das marcas
+    js/ui.js              elementos, modais, formulários, datas e moeda
+    js/constantes.js      listas fixas (status, tipos, formatos...)
+    js/recorrencias.js    geração automática das tarefas recorrentes
+    js/comercial.js       catálogo de serviços, modelo de contrato, valores por extenso e documentos (contrato e proposta)
+    js/busca.js           busca rápida (Ctrl+K)
+    js/views/*.js         uma tela por arquivo
+ferramentas/            gerar-landing.mjs: atualiza o index.html da landing
 firestore.rules         permissões por área (ver "Usuários e permissões")
 testes/                 testes das regras (emulador) e das telas (Playwright com o Firebase em memória)
 ```
@@ -85,6 +93,9 @@ Tudo fica no espaço compartilhado `espacos/hyper/<coleção>` (o antigo `users/
 - **App instalável** (`manifest.webmanifest`, `sw.js`): no celular, "Adicionar à tela de início".
 - **Lixeira** (`lixeira`, 30 dias) e **registro de erros** (`erros`, 30 dias).
 
+- **Leads**: o visitante só cria a ficha (campos e tamanhos conferidos, no máximo 10 por minuto); ler, mudar e excluir, só administradores.
+- **Landing** (`site`): `publicado` e `img-<id>` são lidos por qualquer visitante; `rascunho`, `historico` e `imagens`, só por administradores.
+
 ## Testes
 
 ```
@@ -94,6 +105,13 @@ npm test            # regras do Firestore no emulador (precisa de Java) + telas
 ```
 
 No GitHub os testes rodam em todo pull request e antes de publicar.
+
+## Domínio próprio (sejahyper.com.br)
+
+1. Firebase → Hosting → Adicionar domínio personalizado (o domínio e o `www`) e copiar os registros para o DNS do registro.br.
+2. Firebase → Authentication → Configurações → Domínios autorizados: adicionar `sejahyper.com.br` e `www.sejahyper.com.br` (sem isso o login do Studio não abre).
+3. App da Meta: trocar Domínios do app e os endereços do Login para Empresas (o passo a passo em Ajustes já mostra o endereço certo).
+4. Abrir o Studio pelo domínio novo e, em Ajustes → E-mails automáticos, salvar de novo: o script guarda o endereço do app para pôr nos e-mails.
 
 ## Publicação
 
