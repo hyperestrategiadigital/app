@@ -2284,6 +2284,7 @@ test("Hoje já conta a mensalidade do mês sem abrir o Financeiro; no celular, a
   await expect(receber).not.toHaveAttribute("open");
   await receber.locator("summary").click();
   await expect(receber).toContainText("2.000,00");
+  await expect(receber).toHaveAttribute("open");
   await page.reload();
   await expect(receber).toHaveAttribute("open"); // a escolha fica
 });
